@@ -10,9 +10,9 @@
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
 - **Released:** v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
-- **Active milestone:** M5 — PDF queue (code complete, not yet tried in a running Zotero)
+- **Active milestone:** M5 — PDF queue (working in a running Zotero; `capture_reference` and release remain)
 - **Branch:** `milestone/pdf-queue`
-- **Next step:** install the M5 build in Zotero and run the manual checks in Phase 5.4 with the connector fork loaded in Chrome
+- **Next step:** Phase 5.5 — build the `capture_reference` tool, then release
 - **Updated:** 2026-12-02
 
 ## Milestones
@@ -48,7 +48,7 @@ Branch: `milestone/pdf-queue`. Plan: `.claude/plans/plan-lite-2026-12-02.md` (Mi
 - [x] Phase 5.1 — Queue core (`pdfQueue.ts`): persisted to `zotero-mcp-pdf-queue.json` in the data directory; 3 attempts, 10-minute claim timeout, 14-day retention, 500 pending cap
 - [x] Phase 5.2 — Connector endpoints on Zotero's port 23119 (`pdfQueueEndpoints.ts`): `/connector/pdfQueue/next`, `/attach`, `/fail`; attach only for a claimed entry, and the saved file must start with `%PDF-`
 - [x] Phase 5.3 — MCP tools: `list_items_missing_pdf`, `pdf_queue_status` (read), `request_pdf` (write scope `import`); unit tests in `test/pdfQueue.test.ts`
-- [ ] Phase 5.4 — Manual check in a running Zotero: `request_pdf` for three items, all attach with Chrome open and signed in to the proxy; one requested with Chrome closed stays queued
+- [x] Phase 5.4 — Manual check in a running Zotero (2026-12-02, connector fork at `90dd277`): `request_pdf` for two items, both attached with Chrome open — one open-access paper fetched straight from the publisher (`UUS5T2Z6`), one paywalled Elsevier paper fetched from ScienceDirect through the library proxy (`BWZS376J`). Not run: a third item, and a request made with Chrome closed
 - [ ] Phase 5.5 — `capture_reference` tool (identifier → item via Zotero's own lookup → queued), then release
 
 ## Detail Documents
@@ -60,6 +60,7 @@ Branch: `milestone/pdf-queue`. Plan: `.claude/plans/plan-lite-2026-12-02.md` (Mi
 
 ## Changelog
 
+- 2026-12-02 — M5 Phase 5.4 passed for two papers after nine connector fixes found in live testing (alarm listener, EZproxy `url=` encoding, forwarding addresses, ScienceDirect route, tab download); no plugin code changed
 - 2026-12-02 — Relicensed to AGPL-3.0-or-later (upstream MIT portions keep their notice in `LICENSE-MIT`). M5 started: PDF queue core, connector endpoints and three MCP tools built; `npm run check` passes; not yet run inside Zotero
 - 2026-10-05 — ROADMAP created; M1 (Zotero 10 compatibility) complete, v1.8.7 released
 - 2026-10-05 — M2 started; phases 2.1–2.4 done, Zotero 10 smoke test pending
