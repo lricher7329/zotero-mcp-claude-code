@@ -5,7 +5,7 @@ A Zotero plugin that exposes your library to AI assistants via the [Model Contex
 [![GitHub](https://img.shields.io/badge/GitHub-zotero--mcp--claude--code-blue?logo=github)](https://github.com/lricher7329/zotero-mcp-claude-code)
 [![Zotero](https://img.shields.io/badge/Zotero-7--10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
 [![Version](https://img.shields.io/badge/Version-1.8.10-brightgreen)]()
-[![License](https://img.shields.io/badge/License-MIT-yellow)](./LICENSE)
+[![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](./LICENSE)
 
 > **Note:** This fork has been developed and tested with **Claude Code**, **Claude Desktop**, and **Codex** on **Zotero 7–10 for macOS** (latest macOS). The plugin manifest declares compatibility with Zotero 7, 8, 9, and 10. It uses standard MCP over Streamable HTTP, so it should work with any MCP-compatible client and platform, but other clients and operating systems have not been tested by this fork's author.
 
@@ -338,7 +338,7 @@ This fork ([lricher7329/zotero-mcp-claude-code](https://github.com/lricher7329/z
 
 ## License
 
-[MIT](./LICENSE)
+[AGPL-3.0-or-later](./LICENSE). Derived from [cookjohn/zotero-mcp](https://github.com/cookjohn/zotero-mcp); portions from that project remain under the [MIT License](./LICENSE-MIT). See [NOTICE.md](./NOTICE.md).
 
 ## Acknowledgements
 

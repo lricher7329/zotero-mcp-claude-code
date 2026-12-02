@@ -19,7 +19,7 @@
     "url": "https://github.com/lricher7329/zotero-mcp-claude-code/issues"
   },
   "homepage": "https://github.com/lricher7329/zotero-mcp-claude-code#readme",
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "scripts": {
     "start": "zotero-plugin serve",
     "build": "zotero-plugin build && tsc --noEmit",
