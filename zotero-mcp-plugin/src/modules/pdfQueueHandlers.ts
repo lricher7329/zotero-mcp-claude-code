@@ -1,0 +1,215 @@
+/**
+ * MCP tool handlers for the PDF queue (see pdfQueue.ts).
+ *
+ *   list_items_missing_pdf  read   -- which items have no PDF attached
+ *   request_pdf             write  -- ask the browser connector to fetch one
+ *   pdf_queue_status        read   -- what happened to earlier requests
+ */
+
+import {
+  BatchLimitError,
+  ItemNotFoundError,
+  WriteDisabledError,
+  isScopeEnabled,
+} from "./writeHandlers";
+import {
+  PdfQueueCandidate,
+  PdfQueueStatus,
+  extractDOI,
+  extractPMID,
+  getPdfQueue,
+} from "./pdfQueue";
+
+declare const Zotero: any;
+
+const ZOTERO_KEY_RE = /^[A-Z0-9]{8}$/;
+const REQUEST_LIMIT = 100;
+const LIST_DEFAULT_LIMIT = 50;
+const LIST_MAX_LIMIT = 200;
+const PDF_CONTENT_TYPE = "application/pdf";
+
+function resolveRegularItem(itemKey: string): any {
+  if (typeof itemKey !== "string" || !ZOTERO_KEY_RE.test(itemKey)) {
+    throw new Error("Invalid itemKey format (expected 8-char A-Z/0-9)");
+  }
+  const item = Zotero.Items.getByLibraryAndKey(
+    Zotero.Libraries.userLibraryID,
+    itemKey,
+  );
+  if (!item) throw new ItemNotFoundError(itemKey);
+  return item;
+}
+
+/** True if the item has a PDF attachment that isn't in the trash. */
+export function itemHasPDF(item: any): boolean {
+  const ids: number[] = item.getAttachments?.() || [];
+  return ids.some((id) => {
+    const att = Zotero.Items.get(id);
+    return (
+      att && !att.deleted && att.attachmentContentType === PDF_CONTENT_TYPE
+    );
+  });
+}
+
+export function candidateFromItem(item: any): PdfQueueCandidate {
+  const extra = item.getField("extra");
+  return {
+    itemKey: item.key,
+    title: String(item.getField("title") || "").slice(0, 300),
+    doi: extractDOI(item.getField("DOI"), extra),
+    pmid: extractPMID(extra),
+    url: item.getField("url") || null,
+  };
+}
+
+export async function handleRequestPdf(args: any): Promise<any> {
+  if (!isScopeEnabled("import")) throw new WriteDisabledError("import");
+  const itemKeys: unknown =
+    args?.itemKeys ?? (args?.itemKey ? [args.itemKey] : null);
+  if (!Array.isArray(itemKeys) || itemKeys.length === 0) {
+    throw new Error("itemKeys must be a non-empty array of item keys");
+  }
+  if (itemKeys.length > REQUEST_LIMIT) throw new BatchLimitError(REQUEST_LIMIT);
+
+  const queue = getPdfQueue();
+  const results: Array<Record<string, any>> = [];
+  for (const itemKey of itemKeys) {
+    try {
+      const item = resolveRegularItem(itemKey);
+      if (!item.isRegularItem()) {
+        results.push({
+          itemKey,
+          outcome: "refused",
+          reason: "not_a_regular_item",
+        });
+        continue;
+      }
+      if (itemHasPDF(item)) {
+        results.push({
+          itemKey,
+          outcome: "refused",
+          reason: "already_has_pdf",
+        });
+        continue;
+      }
+      const candidate = candidateFromItem(item);
+      if (!candidate.doi) {
+        results.push({
+          itemKey,
+          outcome: "refused",
+          reason: "no_doi",
+          pmid: candidate.pmid,
+          hint: "Add the DOI to the item, then request again.",
+        });
+        continue;
+      }
+      results.push({ itemKey, outcome: await queue.enqueue(candidate) });
+    } catch (e: any) {
+      if (e?.name === "PdfQueueFullError") throw e;
+      results.push({
+        itemKey,
+        outcome: "error",
+        reason: e?.message || String(e),
+      });
+    }
+  }
+
+  const accepted = results.filter((r) =>
+    ["queued", "requeued", "already_queued"].includes(r.outcome),
+  ).length;
+  return {
+    success: true,
+    action: "request_pdf",
+    accepted,
+    refused: results.length - accepted,
+    results,
+    note:
+      "Queued items are fetched by the browser extension through the library proxy, " +
+      "about one a minute while the browser is open and signed in. " +
+      "Check progress with pdf_queue_status.",
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export async function handleListItemsMissingPdf(args: any): Promise<any> {
+  const limit = Math.min(
+    Math.max(parseInt(args?.limit, 10) || LIST_DEFAULT_LIMIT, 1),
+    LIST_MAX_LIMIT,
+  );
+  const offset = Math.max(parseInt(args?.offset, 10) || 0, 0);
+  const libraryID = Zotero.Libraries.userLibraryID;
+
+  const s = new Zotero.Search();
+  s.libraryID = libraryID;
+  s.addCondition("itemType", "isNot", "attachment");
+  s.addCondition("itemType", "isNot", "note");
+  s.addCondition("itemType", "isNot", "annotation");
+  s.addCondition("deleted", "false");
+  if (args?.collectionKey) {
+    if (!ZOTERO_KEY_RE.test(args.collectionKey)) {
+      throw new Error("Invalid collectionKey format (expected 8-char A-Z/0-9)");
+    }
+    s.addCondition("collection", "is", args.collectionKey);
+  }
+  if (args?.tag) s.addCondition("tag", "is", String(args.tag));
+  if (args?.addedSince) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.addedSince)) {
+      throw new Error("addedSince must be a date in YYYY-MM-DD form");
+    }
+    s.addCondition("dateAdded", "isAfter", args.addedSince);
+  }
+  const ids: number[] = await s.search();
+  const items: any[] = await Zotero.Items.getAsync(ids);
+
+  const missing = items
+    .filter((item) => item.isRegularItem() && !itemHasPDF(item))
+    .sort((a, b) => String(b.dateAdded).localeCompare(String(a.dateAdded)));
+  const withDOI = missing.filter(
+    (item) => extractDOI(item.getField("DOI"), item.getField("extra")) !== null,
+  ).length;
+
+  const queued = new Map(
+    (await getPdfQueue().list()).map((e) => [e.itemKey, e.status]),
+  );
+  const page = missing.slice(offset, offset + limit).map((item) => {
+    const c = candidateFromItem(item);
+    return {
+      itemKey: c.itemKey,
+      title: c.title,
+      itemType: Zotero.ItemTypes.getName(item.itemTypeID),
+      date: item.getField("date") || null,
+      doi: c.doi,
+      pmid: c.pmid,
+      dateAdded: item.dateAdded,
+      queueStatus: queued.get(c.itemKey) || null,
+    };
+  });
+
+  return {
+    total: missing.length,
+    totalWithDOI: withDOI,
+    returned: page.length,
+    offset,
+    hasMore: offset + page.length < missing.length,
+    items: page,
+  };
+}
+
+export async function handlePdfQueueStatus(args: any): Promise<any> {
+  const status: PdfQueueStatus | undefined = args?.status;
+  if (status && !["queued", "fetching", "done", "failed"].includes(status)) {
+    throw new Error("status must be one of: queued, fetching, done, failed");
+  }
+  const queue = getPdfQueue();
+  const entries = await queue.list({
+    status,
+    itemKeys: Array.isArray(args?.itemKeys) ? args.itemKeys : undefined,
+  });
+  return {
+    counts: await queue.counts(),
+    returned: entries.length,
+    entries: entries
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 200),
+  };
+}
