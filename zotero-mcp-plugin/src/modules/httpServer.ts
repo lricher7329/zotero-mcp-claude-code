@@ -68,6 +68,8 @@ const WRITE_TOOL_NAMES = new Set([
   "batch_remove_from_collection",
   "batch_trash",
   "import_attachment_url",
+  "request_pdf",
+  "capture_reference",
 ]);
 
 export class HttpServer {

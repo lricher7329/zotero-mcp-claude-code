@@ -45,6 +45,7 @@ import {
   handlePdfQueueStatus,
   handleRequestPdf,
 } from "./pdfQueueHandlers";
+import { handleCaptureReference } from "./captureReference";
 import { serverPreferences, type WriteScope } from "./serverPreferences";
 import { SERVER_INFO_VERSION } from "./httpServer";
 
@@ -2190,6 +2191,43 @@ export class StreamableMCPServer {
       },
     });
 
+    writeTools.push({
+      name: "capture_reference",
+      description:
+        "Add a paper to the library from its identifier and queue its full-text PDF, in one call. " +
+        "Give one DOI, PMID, arXiv ID or ISBN (a doi.org, PubMed or arXiv URL also works). " +
+        "The metadata comes from Zotero's own lookup, never from your memory: " +
+        "if the lookup finds nothing, the call fails and you must not create the item by hand from recall. " +
+        "If the paper is already in the library, that item is returned and reused (no duplicate). " +
+        "The PDF arrives later through the browser extension and the library proxy; " +
+        "check pdf_queue_status before reading the full text. " +
+        "Use this when the user or task names a specific paper worth keeping, not for every search hit.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          identifier: {
+            type: "string",
+            description:
+              "One DOI, PMID, arXiv ID or ISBN, e.g. 10.1056/NEJMoa0900854 or PMID: 22306045",
+          },
+          collectionKey: {
+            type: "string",
+            description: "Collection to file the item in (optional)",
+          },
+          tags: {
+            type: "array",
+            items: { type: "string" },
+            description: "Tags to add to the item (optional, max 20)",
+          },
+          requestPdf: {
+            type: "boolean",
+            description: "Queue the full-text PDF (default true)",
+          },
+        },
+        required: ["identifier"],
+      },
+    });
+
     // Map each write tool to the scope(s) it requires. Only tools whose
     // scopes are all enabled get advertised. Source of truth lives here in
     // tools/list; the handlers themselves enforce the same scopes.
@@ -2219,6 +2257,7 @@ export class StreamableMCPServer {
       batch_trash: ["bulk", "delete"],
       import_attachment_url: ["import"],
       request_pdf: ["import"],
+      capture_reference: ["metadata", "import"],
     };
 
     for (const wt of writeTools) {
@@ -2470,6 +2509,10 @@ export class StreamableMCPServer {
         // PDF queue
         case "request_pdf":
           result = await handleRequestPdf(args);
+          break;
+
+        case "capture_reference":
+          result = await handleCaptureReference(args);
           break;
 
         case "list_items_missing_pdf":

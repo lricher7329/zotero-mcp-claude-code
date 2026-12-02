@@ -309,6 +309,11 @@ class ZoteroQueueStore implements PdfQueueStore {
 
 let queueInstance: PdfQueue | null = null;
 
+/** Drop the cached queue so the next call reads the file again (tests). */
+export function resetPdfQueue(): void {
+  queueInstance = null;
+}
+
 export function getPdfQueue(): PdfQueue {
   if (!queueInstance) {
     queueInstance = new PdfQueue(new ZoteroQueueStore());

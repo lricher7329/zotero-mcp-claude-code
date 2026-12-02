@@ -112,7 +112,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (Settin
 
 Use full paths: Claude Desktop launched from the Dock doesn't load your shell profile, so `npx` from nvm or other shell-managed installs isn't on its `PATH`. Point `command` at your `npx` (`which npx`) and include the directory containing `node` in `env.PATH`. With auth enabled, add `"--header", "Authorization: Bearer zmcp_<your-token>"` to `args`. Settings → Developer shows the server as **Running**; logs are in `~/Library/Logs/Claude/mcp-server-zotero-mcp.log`.
 
-## MCP tools (53 max total)
+## MCP tools (54 max total)
 
 ### Read tools (28 — always available)
 
@@ -147,7 +147,7 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `semantic_status` | Check semantic index status |
 | `fulltext_database` | Query the full-text content cache (list, search, get, stats) |
 
-### Write tools (25 — when enabled in preferences)
+### Write tools (26 — when enabled in preferences)
 
 | Tool | Description |
 |------|-------------|
@@ -171,6 +171,7 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `remove_related_item` | Remove a Related link between items |
 | `import_attachment_url` | Import a file from a URL as an attachment |
 | `request_pdf` | Queue items for a full-text PDF; a companion browser extension fetches it through the library proxy |
+| `capture_reference` | Add a paper from its DOI, PMID, arXiv ID or ISBN using Zotero's own lookup, reuse it if already in the library, and queue its PDF |
 | `batch_tag` | Tag multiple items at once (max 100) |
 | `batch_add_to_collection` | Add multiple items to a collection (max 100) |
 | `batch_remove_from_collection` | Remove multiple items from a collection (max 100) |
@@ -235,7 +236,7 @@ These run regardless of auth state:
 | `mcp.write.metadata` | `create_item`, `update_item`, `add_related_item`, `remove_related_item` |
 | `mcp.write.delete` ⚠ | `trash_item`, `restore_from_trash`, `delete_collection` |
 | `mcp.write.bulk` ⚠ | (combined with another scope on bulk operations — see below) |
-| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk), `request_pdf` |
+| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk), `request_pdf`, `capture_reference` (also needs `metadata`) |
 
 Scopes marked ⚠ are destructive and default to off. Multi-scope tools require **all** listed scopes:
 
