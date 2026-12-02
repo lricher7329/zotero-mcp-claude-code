@@ -265,7 +265,13 @@ describe("capture_reference", function () {
       });
       expect(result.pdf).to.deep.equal({ outcome: "queued" });
       expect(lookups[0]).to.deep.equal({ DOI: "10.1000/cap1" });
+      // Looked up once without saving (to check for a duplicate), then saved
       expect(lookups[1]).to.deep.equal({
+        libraryID: false,
+        collections: false,
+        saveAttachments: false,
+      });
+      expect(lookups[3]).to.deep.equal({
         libraryID: 1,
         collections: [7],
         saveAttachments: false,
@@ -295,6 +301,30 @@ describe("capture_reference", function () {
       expect(result.pdf.outcome).to.equal("queued");
       expect(lookups).to.have.length(0);
       expect([...existing._collections]).to.deep.equal([7]);
+    });
+
+    it("reuses an item held under its DOI when asked for by PMID", async function () {
+      const existing = makeItem("OLDCAP06", {
+        title: "Held by DOI only",
+        DOI: "10.1000/cap6",
+      });
+      searchHits = [existing];
+      // What the lookup returns when it isn't saving: plain item data
+      lookupResult = [{ title: "Held by DOI only", DOI: "10.1000/cap6" }];
+      const result = await handle({ identifier: "PMID: 555" });
+      expect(result.outcome).to.equal("already_in_library");
+      expect(result.item.itemKey).to.equal("OLDCAP06");
+      // One lookup, not saved; nothing was created
+      expect(lookups).to.have.length(2);
+      expect(lookups[1].libraryID).to.equal(false);
+    });
+
+    it("recognises a PMID kept in Zotero 10's PMID field", async function () {
+      searchHits = [makeItem("OLDCAP07", { title: "Has PMID", PMID: "777" })];
+      const result = await handle({ identifier: "777", requestPdf: false });
+      expect(result.outcome).to.equal("already_in_library");
+      expect(result.item.pmid).to.equal("777");
+      expect(lookups).to.have.length(0);
     });
 
     it("doesn't queue a PDF for an item that has one, or when told not to", async function () {

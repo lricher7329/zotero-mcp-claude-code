@@ -70,6 +70,21 @@ export function toTranslateIdentifier(
   return { [id.type]: id.value };
 }
 
+/**
+ * An item's PMID. Zotero 10 has a PMID field; earlier versions keep it as a
+ * "PMID: n" line in Extra.
+ */
+export function itemPMID(item: any): string | null {
+  let field = "";
+  try {
+    field = String(item.getField("PMID") || "").trim();
+  } catch {
+    // No such field in this Zotero version
+  }
+  if (/^\d{1,9}$/.test(field)) return field;
+  return extractPMID(item.getField("extra"));
+}
+
 function resolveCollectionID(collectionKey: unknown): number {
   if (typeof collectionKey !== "string" || !ZOTERO_KEY_RE.test(collectionKey)) {
     throw new Error("Invalid collectionKey format (expected 8-char A-Z/0-9)");
@@ -83,36 +98,51 @@ function resolveCollectionID(collectionKey: unknown): number {
 }
 
 /** An item already in the library with this DOI or PMID, or null. */
-async function findExisting(id: ParsedIdentifier): Promise<any | null> {
-  if (id.type !== "DOI" && id.type !== "PMID") return null;
-  const s = new Zotero.Search();
-  s.libraryID = Zotero.Libraries.userLibraryID;
-  s.addCondition("deleted", "false");
-  if (id.type === "DOI") {
-    s.addCondition("joinMode", "any");
-    s.addCondition("DOI", "contains", id.value);
-    s.addCondition("extra", "contains", id.value);
-  } else {
-    s.addCondition("extra", "contains", id.value);
+async function findExisting(
+  doi: string | null,
+  pmid: string | null,
+): Promise<any | null> {
+  const ids = new Set<number>();
+  const run = async (field: string, value: string) => {
+    try {
+      const s = new Zotero.Search();
+      s.libraryID = Zotero.Libraries.userLibraryID;
+      s.addCondition("deleted", "false");
+      s.addCondition(field, "contains", value);
+      for (const id of await s.search()) ids.add(id);
+    } catch {
+      // A field this Zotero version doesn't have as a search condition
+    }
+  };
+  if (doi) {
+    await run("DOI", doi);
+    await run("extra", doi);
   }
-  const ids: number[] = await s.search();
-  if (!ids.length) return null;
-  const items: any[] = await Zotero.Items.getAsync(ids);
-  // The search is a loose text match; confirm the identifier really is the item's own
+  if (pmid) {
+    await run("PMID", pmid);
+    await run("extra", pmid);
+  }
+  if (!ids.size) return null;
+  const items: any[] = await Zotero.Items.getAsync([...ids]);
+  // The searches are loose text matches; confirm the identifier really is the item's own
   const match = items.find((item) => {
     if (!item.isRegularItem() || item.deleted) return false;
-    const extra = item.getField("extra");
-    if (id.type === "DOI") {
-      const itemDOI = extractDOI(item.getField("DOI"), extra);
-      return !!itemDOI && itemDOI.toLowerCase() === id.value.toLowerCase();
+    if (doi) {
+      const itemDOI = extractDOI(item.getField("DOI"), item.getField("extra"));
+      if (itemDOI && itemDOI.toLowerCase() === doi.toLowerCase()) return true;
     }
-    return extractPMID(extra) === id.value;
+    return !!pmid && itemPMID(item) === pmid;
   });
   return match || null;
 }
 
+/**
+ * Run Zotero's lookup. With `save` false nothing is written and the result
+ * is plain item data; with `save` true it is the saved Zotero item.
+ */
 async function lookUp(
   id: ParsedIdentifier,
+  save: boolean,
   collectionID: number | null,
 ): Promise<any | null> {
   const translate = new Zotero.Translate.Search();
@@ -131,8 +161,8 @@ async function lookUp(
   try {
     const items: any[] = await Promise.race([
       translate.translate({
-        libraryID: Zotero.Libraries.userLibraryID,
-        collections: collectionID ? [collectionID] : false,
+        libraryID: save ? Zotero.Libraries.userLibraryID : false,
+        collections: save && collectionID ? [collectionID] : false,
         // The PDF comes through the queue, which can use the library proxy
         saveAttachments: false,
       }),
@@ -156,7 +186,7 @@ function summarize(item: any): Record<string, any> {
     date: item.getField("date") || null,
     publicationTitle: item.getField("publicationTitle") || null,
     doi: extractDOI(item.getField("DOI"), item.getField("extra")),
-    pmid: extractPMID(item.getField("extra")),
+    pmid: itemPMID(item),
   };
 }
 
@@ -194,22 +224,38 @@ export async function handleCaptureReference(args: any): Promise<any> {
         .slice(0, MAX_TAGS)
     : [];
 
-  let item = await findExisting(id);
+  const notFound = () => ({
+    success: false,
+    action: "capture_reference",
+    identifier: id,
+    outcome: "not_found",
+    note:
+      "Zotero's lookup found no record for this identifier. Check it for typos; " +
+      "do not create the item from memory.",
+    timestamp: new Date().toISOString(),
+  });
+
+  let item = await findExisting(
+    id.type === "DOI" ? id.value : null,
+    id.type === "PMID" ? id.value : null,
+  );
+  if (!item) {
+    // Look it up without saving first: the record usually carries a DOI, and
+    // the paper may be in the library under that even though it was asked for
+    // by PMID (or the other way round)
+    const found = await lookUp(id, false, null);
+    if (!found) return notFound();
+    const foundDOI = extractDOI(found.DOI, found.extra);
+    const foundPMID =
+      typeof found.PMID === "string" && /^\d{1,9}$/.test(found.PMID.trim())
+        ? found.PMID.trim()
+        : extractPMID(found.extra);
+    item = await findExisting(foundDOI, foundPMID);
+  }
   const existed = !!item;
   if (!item) {
-    item = await lookUp(id, collectionID);
-    if (!item) {
-      return {
-        success: false,
-        action: "capture_reference",
-        identifier: id,
-        outcome: "not_found",
-        note:
-          "Zotero's lookup found no record for this identifier. Check it for typos; " +
-          "do not create the item from memory.",
-        timestamp: new Date().toISOString(),
-      };
-    }
+    item = await lookUp(id, true, collectionID);
+    if (!item) return notFound();
   }
 
   // Tags and collection are applied to an existing item too, so a capture
