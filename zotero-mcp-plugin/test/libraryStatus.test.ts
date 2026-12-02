@@ -112,7 +112,11 @@ describe("library status endpoints", function () {
     queueFile = undefined;
     scopes = { import: true };
     attachments = {
-      PDF1: { deleted: false, attachmentContentType: "application/pdf" },
+      PDF1: {
+        key: "PDFKEY01",
+        deleted: false,
+        attachmentContentType: "application/pdf",
+      },
     };
     items = [
       makeItem("WITHPDF1", { DOI: "10.1000/has-pdf", title: "Held" }, ["PDF1"]),
@@ -143,6 +147,7 @@ describe("library status endpoints", function () {
         itemKey: "WITHPDF1",
         title: "Held",
         hasPDF: true,
+        pdfKey: "PDFKEY01",
         queueStatus: null,
         lastError: null,
       });
@@ -152,6 +157,7 @@ describe("library status endpoints", function () {
       const { body } = await call(status, { doi: "10.1000/no-pdf" });
       expect(body.inLibrary).to.equal(true);
       expect(body.hasPDF).to.equal(false);
+      expect(body.pdfKey).to.equal(null);
       expect(body.queueStatus).to.equal(null);
     });
 

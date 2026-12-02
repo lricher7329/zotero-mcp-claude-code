@@ -4,7 +4,7 @@
  *
  *   POST /connector/libraryStatus     { doi?, pmid? }
  *     -> { inLibrary: false }
- *     -> { inLibrary: true, itemKey, title, hasPDF, queueStatus, lastError }
+ *     -> { inLibrary: true, itemKey, title, hasPDF, pdfKey, queueStatus, lastError }
  *   POST /connector/pdfQueue/request  { itemKey }
  *     -> { outcome, reason? }   (the same checks as the request_pdf tool)
  *
@@ -14,7 +14,7 @@
  */
 
 import { extractDOI, getPdfQueue } from "./pdfQueue";
-import { handleRequestPdf, itemHasPDF } from "./pdfQueueHandlers";
+import { handleRequestPdf, itemHasPDF, itemPDFKey } from "./pdfQueueHandlers";
 import { findExisting } from "./libraryLookup";
 import { makeEndpoint } from "./pdfQueueEndpoints";
 
@@ -52,6 +52,7 @@ export async function handleLibraryStatus(requestData: any): Promise<any> {
     itemKey: item.key,
     title: String(item.getField("title") || "").slice(0, 300),
     hasPDF,
+    pdfKey: hasPDF ? itemPDFKey(item) : null,
     queueStatus: live ? entry.status : null,
     lastError: live ? entry.lastError : null,
   });
