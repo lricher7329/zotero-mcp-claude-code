@@ -148,12 +148,19 @@ export class PdfQueue {
     return "queued";
   }
 
-  /** Claim the oldest waiting entry for a connector, or null if none. */
+  /**
+   * Claim a waiting entry for a connector, or null if none. Entries with
+   * fewer attempts go first, then the oldest, so one item that keeps
+   * failing doesn't hold up items that haven't been tried yet.
+   */
   async claimNext(): Promise<PdfQueueEntry | null> {
     const entries = this.tidy(await this.all());
     const next = entries
       .filter((e) => e.status === "queued")
-      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))[0];
+      .sort(
+        (a, b) =>
+          a.attempts - b.attempts || a.requestedAt.localeCompare(b.requestedAt),
+      )[0];
     if (next) {
       next.status = "fetching";
       next.attempts += 1;
