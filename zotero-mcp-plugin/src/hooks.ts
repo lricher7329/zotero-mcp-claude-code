@@ -10,6 +10,14 @@ import {
   unregisterPdfQueueEndpoints,
 } from "./modules/pdfQueueEndpoints";
 import {
+  registerLibraryStatusEndpoints,
+  unregisterLibraryStatusEndpoints,
+} from "./modules/libraryStatusEndpoint";
+import {
+  registerItemFilingEndpoint,
+  unregisterItemFilingEndpoint,
+} from "./modules/itemFilingEndpoint";
+import {
   registerSemanticIndexColumn,
   unregisterSemanticIndexColumn,
   refreshSemanticColumn,
@@ -583,6 +591,8 @@ async function onStartup() {
       addon.data.httpServer = httpServer; // Save reference for later use
       // The browser connector works the PDF queue over Zotero's own port
       registerPdfQueueEndpoints();
+      registerLibraryStatusEndpoints();
+      registerItemFilingEndpoint();
       ztoolkit.log(
         `===MCP=== [hooks.ts] HTTP server start initiated on port ${port}`,
       );
@@ -715,6 +725,8 @@ function onShutdown(): void {
 
   try {
     unregisterPdfQueueEndpoints();
+    unregisterLibraryStatusEndpoints();
+    unregisterItemFilingEndpoint();
   } catch (error) {
     ztoolkit.log(`[MCP Plugin] Error removing PDF queue endpoints: ${error}`);
   }

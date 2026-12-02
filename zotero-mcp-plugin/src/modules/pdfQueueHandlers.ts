@@ -16,9 +16,10 @@ import {
   PdfQueueCandidate,
   PdfQueueStatus,
   extractDOI,
-  extractPMID,
   getPdfQueue,
 } from "./pdfQueue";
+
+import { itemPMID } from "./libraryLookup";
 
 declare const Zotero: any;
 
@@ -40,6 +41,18 @@ function resolveRegularItem(itemKey: string): any {
   return item;
 }
 
+/** The key of the item's first PDF attachment that isn't in the trash, or null. */
+export function itemPDFKey(item: any): string | null {
+  const ids: number[] = item.getAttachments?.() || [];
+  for (const id of ids) {
+    const att = Zotero.Items.get(id);
+    if (att && !att.deleted && att.attachmentContentType === PDF_CONTENT_TYPE) {
+      return att.key || null;
+    }
+  }
+  return null;
+}
+
 /** True if the item has a PDF attachment that isn't in the trash. */
 export function itemHasPDF(item: any): boolean {
   const ids: number[] = item.getAttachments?.() || [];
@@ -51,24 +64,13 @@ export function itemHasPDF(item: any): boolean {
   });
 }
 
-/** Zotero 10 has a PMID field; earlier versions keep it in Extra. */
-function pmidOf(item: any, extra: unknown): string | null {
-  let field = "";
-  try {
-    field = String(item.getField("PMID") || "").trim();
-  } catch {
-    // No such field in this Zotero version
-  }
-  return /^\d{1,9}$/.test(field) ? field : extractPMID(extra);
-}
-
 export function candidateFromItem(item: any): PdfQueueCandidate {
   const extra = item.getField("extra");
   return {
     itemKey: item.key,
     title: String(item.getField("title") || "").slice(0, 300),
     doi: extractDOI(item.getField("DOI"), extra),
-    pmid: pmidOf(item, extra),
+    pmid: itemPMID(item),
     url: item.getField("url") || null,
   };
 }
