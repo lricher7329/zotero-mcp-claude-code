@@ -40,6 +40,11 @@ import {
   handleBatchTrash,
   handleMoveItemToCollection,
 } from "./writeHandlers";
+import {
+  handleListItemsMissingPdf,
+  handlePdfQueueStatus,
+  handleRequestPdf,
+} from "./pdfQueueHandlers";
 import { serverPreferences, type WriteScope } from "./serverPreferences";
 import { SERVER_INFO_VERSION } from "./httpServer";
 
@@ -1462,6 +1467,59 @@ export class StreamableMCPServer {
             "At least one identifier (doi, isbn, or pmid) is required",
         },
       },
+      // PDF queue: read tools
+      {
+        name: "list_items_missing_pdf",
+        description:
+          "List regular items that have no PDF attached, newest first. " +
+          "Use it to find papers whose full text can't be read yet, then pass their keys to request_pdf. " +
+          "Each result shows whether the item has a DOI (needed to fetch a PDF) and its current queue status.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            collectionKey: {
+              type: "string",
+              description: "Only items in this collection",
+            },
+            tag: { type: "string", description: "Only items with this tag" },
+            addedSince: {
+              type: "string",
+              description: "Only items added after this date (YYYY-MM-DD)",
+            },
+            limit: {
+              type: "number",
+              description: "Maximum items to return (default 50, max 200)",
+            },
+            offset: {
+              type: "number",
+              description: "Number of items to skip, for paging",
+            },
+          },
+        },
+      },
+      {
+        name: "pdf_queue_status",
+        description:
+          "Report on PDF requests made with request_pdf: counts by status and, per item, " +
+          "whether it is queued, being fetched, done, or failed, with the failure reason. " +
+          "Items are fetched by the browser extension, so nothing progresses while the browser is closed " +
+          "or signed out of the library proxy.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            itemKeys: {
+              type: "array",
+              items: { type: "string" },
+              description: "Only these items (optional)",
+            },
+            status: {
+              type: "string",
+              enum: ["queued", "fetching", "done", "failed"],
+              description: "Only entries with this status (optional)",
+            },
+          },
+        },
+      },
       // Tier 3: Library introspection and utility read tools
       {
         name: "get_library_stats",
@@ -2109,6 +2167,29 @@ export class StreamableMCPServer {
       );
     }
 
+    writeTools.push({
+      name: "request_pdf",
+      description:
+        "Ask for the full-text PDF of one or more items that have none. " +
+        "The request is queued and the browser extension downloads the publisher's PDF " +
+        "through the user's library proxy, then attaches it to the item. " +
+        "This is asynchronous and rate-limited (about one a minute): check pdf_queue_status later. " +
+        "Items without a DOI, and items that already have a PDF, are refused with a reason. " +
+        "Only request papers the user or task actually needs; do not queue a whole library.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          itemKeys: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Keys of the items to fetch PDFs for (max 100 per call)",
+          },
+        },
+        required: ["itemKeys"],
+      },
+    });
+
     // Map each write tool to the scope(s) it requires. Only tools whose
     // scopes are all enabled get advertised. Source of truth lives here in
     // tools/list; the handlers themselves enforce the same scopes.
@@ -2137,6 +2218,7 @@ export class StreamableMCPServer {
       batch_remove_from_collection: ["bulk", "collections"],
       batch_trash: ["bulk", "delete"],
       import_attachment_url: ["import"],
+      request_pdf: ["import"],
     };
 
     for (const wt of writeTools) {
@@ -2383,6 +2465,19 @@ export class StreamableMCPServer {
 
         case "import_attachment_url":
           result = await handleImportAttachmentURL(args);
+          break;
+
+        // PDF queue
+        case "request_pdf":
+          result = await handleRequestPdf(args);
+          break;
+
+        case "list_items_missing_pdf":
+          result = await handleListItemsMissingPdf(args || {});
+          break;
+
+        case "pdf_queue_status":
+          result = await handlePdfQueueStatus(args || {});
           break;
 
         // Tier 3: Read tools

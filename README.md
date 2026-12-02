@@ -112,9 +112,9 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (Settin
 
 Use full paths: Claude Desktop launched from the Dock doesn't load your shell profile, so `npx` from nvm or other shell-managed installs isn't on its `PATH`. Point `command` at your `npx` (`which npx`) and include the directory containing `node` in `env.PATH`. With auth enabled, add `"--header", "Authorization: Bearer zmcp_<your-token>"` to `args`. Settings → Developer shows the server as **Running**; logs are in `~/Library/Logs/Claude/mcp-server-zotero-mcp.log`.
 
-## MCP tools (50 max total)
+## MCP tools (53 max total)
 
-### Read tools (26 — always available)
+### Read tools (28 — always available)
 
 | Tool | Description |
 |------|-------------|
@@ -135,6 +135,8 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `generate_bibliography` | Generate formatted citations using Zotero's citation engine |
 | `search_by_identifier` | Find library items by DOI, ISBN, or PMID |
 | `get_library_stats` | Library summary: item counts by type, tag/collection/trash counts |
+| `list_items_missing_pdf` | Items with no PDF attached, with DOI and queue status; filter by collection, tag or date added |
+| `pdf_queue_status` | Progress of PDF requests: counts and per-item status with failure reasons |
 | `get_item_types` | List all valid Zotero item types with localized names |
 | `get_creator_types` | List valid creator types, optionally filtered by item type |
 | `get_item_type_fields` | List valid fields for a given item type |
@@ -145,7 +147,7 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `semantic_status` | Check semantic index status |
 | `fulltext_database` | Query the full-text content cache (list, search, get, stats) |
 
-### Write tools (24 — when enabled in preferences)
+### Write tools (25 — when enabled in preferences)
 
 | Tool | Description |
 |------|-------------|
@@ -168,6 +170,7 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `add_related_item` | Create a bidirectional Related link between items |
 | `remove_related_item` | Remove a Related link between items |
 | `import_attachment_url` | Import a file from a URL as an attachment |
+| `request_pdf` | Queue items for a full-text PDF; a companion browser extension fetches it through the library proxy |
 | `batch_tag` | Tag multiple items at once (max 100) |
 | `batch_add_to_collection` | Add multiple items to a collection (max 100) |
 | `batch_remove_from_collection` | Remove multiple items from a collection (max 100) |
@@ -232,7 +235,7 @@ These run regardless of auth state:
 | `mcp.write.metadata` | `create_item`, `update_item`, `add_related_item`, `remove_related_item` |
 | `mcp.write.delete` ⚠ | `trash_item`, `restore_from_trash`, `delete_collection` |
 | `mcp.write.bulk` ⚠ | (combined with another scope on bulk operations — see below) |
-| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk) |
+| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk), `request_pdf` |
 
 Scopes marked ⚠ are destructive and default to off. Multi-scope tools require **all** listed scopes:
 

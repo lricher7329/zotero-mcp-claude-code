@@ -6,6 +6,10 @@ import { registerPrefsScripts } from "./modules/preferenceScript";
 import { createZToolkit } from "./utils/ztoolkit";
 import { MCPSettingsService } from "./modules/mcpSettingsService";
 import {
+  registerPdfQueueEndpoints,
+  unregisterPdfQueueEndpoints,
+} from "./modules/pdfQueueEndpoints";
+import {
   registerSemanticIndexColumn,
   unregisterSemanticIndexColumn,
   refreshSemanticColumn,
@@ -577,6 +581,8 @@ async function onStartup() {
       );
       httpServer.start(port); // No await, let it run in background
       addon.data.httpServer = httpServer; // Save reference for later use
+      // The browser connector works the PDF queue over Zotero's own port
+      registerPdfQueueEndpoints();
       ztoolkit.log(
         `===MCP=== [hooks.ts] HTTP server start initiated on port ${port}`,
       );
@@ -705,6 +711,12 @@ function onShutdown(): void {
       `[MCP Plugin] Error unregistering semantic index column: ${err.message}`,
       "error",
     );
+  }
+
+  try {
+    unregisterPdfQueueEndpoints();
+  } catch (error) {
+    ztoolkit.log(`[MCP Plugin] Error removing PDF queue endpoints: ${error}`);
   }
 
   // Stop HTTP server
