@@ -10,9 +10,9 @@
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
 - **Released:** v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
-- **Active milestone:** M5 — PDF queue (working in a running Zotero; `capture_reference` built, not yet tried in Zotero; release remains)
-- **Branch:** `milestone/capture-reference`
-- **Next step:** install the new build in Zotero, try `capture_reference` with a DOI and a PMID (one new, one already in the library), then release
+- **Active milestone:** M6 — endpoints for the connector's on-page card (built; card seen working in Chrome 2026-12-02). M5 — PDF queue has only its release left
+- **Branch:** `milestone/page-panel`
+- **Next step:** try the card's collection and tag picker and the direct Open PDF in Chrome, then release M5 and M6 together
 - **Updated:** 2026-12-02
 
 ## Milestones
@@ -49,7 +49,17 @@ Branch: `milestone/pdf-queue`. Plan: `.claude/plans/plan-lite-2026-12-02.md` (Mi
 - [x] Phase 5.2 — Connector endpoints on Zotero's port 23119 (`pdfQueueEndpoints.ts`): `/connector/pdfQueue/next`, `/attach`, `/fail`; attach only for a claimed entry, and the saved file must start with `%PDF-`
 - [x] Phase 5.3 — MCP tools: `list_items_missing_pdf`, `pdf_queue_status` (read), `request_pdf` (write scope `import`); unit tests in `test/pdfQueue.test.ts`
 - [x] Phase 5.4 — Manual check in a running Zotero (2026-12-02, connector fork at `90dd277`): `request_pdf` for two items, both attached with Chrome open — one open-access paper fetched straight from the publisher (`UUS5T2Z6`), one paywalled Elsevier paper fetched from ScienceDirect through the library proxy (`BWZS376J`). Not run: a third item, and a request made with Chrome closed
-- [ ] Phase 5.5 — `capture_reference` tool (`captureReference.ts`, scopes `metadata` + `import`): DOI, PMID, arXiv ID or ISBN → existing item reused, else Zotero's own lookup → PDF queued. Built with unit tests; still to do: try it in a running Zotero, then release
+- [x] Phase 5.5 — `capture_reference` tool (`captureReference.ts`, scopes `metadata` + `import`): DOI, PMID, arXiv ID or ISBN → existing item reused, else Zotero's own lookup → PDF queued. Tried in a running Zotero 2026-12-02 (`HC7RFBX8` created by DOI and its PDF fetched; a PMID duplicate found and fixed). Merged 2026-12-02
+- [ ] Phase 5.6 — Release
+
+### M6 — Endpoints for the connector's on-page card  `[ ] in progress`
+Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` (Milestone F). Companion: connector fork branch `feature/page-panel`, which draws the card. All on Zotero's own connector port (23119).
+
+- [x] `POST /connector/libraryStatus` — is this exact DOI or PMID in the library, with its PDF and queue state (`libraryStatusEndpoint.ts`, lookup shared with `capture_reference` in `libraryLookup.ts`). Seen working in Chrome 2026-12-02
+- [x] `POST /connector/pdfQueue/request` — queue one item's PDF, same checks and scope as `request_pdf`. Unit tests only
+- [x] `POST /connector/openItem` — open a PDF in the reader or select an item. Unit tests only
+- [x] `POST /connector/itemFiling` — read and change an item's collections and tags (`itemFilingEndpoint.ts`, scopes `collections` and `tags`). Unit tests only
+- [ ] Try the last three from the card in Chrome, then release
 
 ## Detail Documents
 
