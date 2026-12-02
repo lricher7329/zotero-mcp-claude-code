@@ -25,6 +25,8 @@ describe("library status endpoints", function () {
   let request: (requestData: any) => Promise<any>;
   let open: (requestData: any) => Promise<any>;
   let opened: string[];
+  let filing: (requestData: any) => Promise<any>;
+  let collections: any[];
   let savedGlobals: Record<string, any>;
   let savedScopeCheck: any;
 
@@ -32,14 +34,31 @@ describe("library status endpoints", function () {
     key: string,
     fields: Record<string, string>,
     attachmentIDs: string[] = [],
-  ) => ({
-    key,
-    id: key,
-    deleted: false,
-    isRegularItem: () => true,
-    getField: (f: string) => fields[f] || "",
-    getAttachments: () => attachmentIDs,
-  });
+  ) => {
+    const item: any = {
+      key,
+      id: key,
+      deleted: false,
+      isRegularItem: () => true,
+      getField: (f: string) => fields[f] || "",
+      getAttachments: () => attachmentIDs,
+      _collections: [] as number[],
+      _tags: [] as string[],
+      _saves: 0,
+      getCollections: () => item._collections,
+      setCollections: (ids: number[]) => {
+        item._collections = ids;
+      },
+      getTags: () => item._tags.map((tag: string) => ({ tag })),
+      addTag: (tag: string) => {
+        if (!item._tags.includes(tag)) item._tags.push(tag);
+      },
+      saveTx: async () => {
+        item._saves++;
+      },
+    };
+    return item;
+  };
 
   const call = async (handler: any, data: any) => {
     const [code, type, body] = await handler({ data });
@@ -96,6 +115,11 @@ describe("library status endpoints", function () {
           Object.values(attachments).find((a: any) => a.key === key) ||
           false,
       },
+      Collections: {
+        getByLibrary: () => collections,
+        getByLibraryAndKey: (_lib: number, key: string) =>
+          collections.find((c) => c.key === key) || false,
+      },
       Reader: {
         open: async (id: string) => {
           opened.push(`reader:${id}`);
@@ -115,6 +139,7 @@ describe("library status endpoints", function () {
     status = mod.handleLibraryStatus;
     request = mod.handleQueueRequest;
     open = mod.handleOpenItem;
+    filing = require("../src/modules/itemFilingEndpoint").handleItemFiling;
   });
 
   after(function () {
@@ -129,6 +154,12 @@ describe("library status endpoints", function () {
     queueFile = undefined;
     scopes = { import: true };
     opened = [];
+    collections = [
+      { id: 2, key: "COLLMIGR", name: "Migraine", parentKey: false },
+      { id: 1, key: "COLLHEAD", name: "Headache", parentKey: false },
+      { id: 3, key: "COLLCLUS", name: "Cluster", parentKey: "COLLHEAD" },
+      { id: 4, key: "COLLGONE", name: "Old", parentKey: false, deleted: true },
+    ];
     attachments = {
       PDF1: {
         key: "PDFKEY01",
@@ -243,6 +274,79 @@ describe("library status endpoints", function () {
         (await call(open, { itemKey: "NOPDF001", what: "pdf" })).code,
       ).to.equal(400);
       expect(opened).to.deep.equal([]);
+    });
+  });
+
+  describe("itemFiling", function () {
+    beforeEach(function () {
+      scopes = { collections: true, tags: true };
+    });
+
+    it("lists the collections as a tree with the item's own ticked", async function () {
+      items[1]._collections = [3];
+      items[1]._tags = ["autonomic"];
+      const { code, body } = await call(filing, { itemKey: "NOPDF001" });
+      expect(code).to.equal(200);
+      expect(body).to.deep.equal({
+        itemKey: "NOPDF001",
+        collections: [
+          { key: "COLLHEAD", name: "Headache", level: 0, member: false },
+          { key: "COLLCLUS", name: "Cluster", level: 1, member: true },
+          { key: "COLLMIGR", name: "Migraine", level: 0, member: false },
+        ],
+        tags: ["autonomic"],
+        canFile: true,
+        canTag: true,
+      });
+      expect(items[1]._saves).to.equal(0);
+    });
+
+    it("sets the collections and adds tags in one save", async function () {
+      items[1]._collections = [3];
+      const { body } = await call(filing, {
+        itemKey: "NOPDF001",
+        collections: ["COLLMIGR", "COLLHEAD"],
+        addTags: [" rct ", "", "rct"],
+      });
+      expect(items[1]._collections).to.deep.equal([2, 1]);
+      expect(items[1]._tags).to.deep.equal(["rct"]);
+      expect(items[1]._saves).to.equal(1);
+      expect(
+        body.collections.filter((c: any) => c.member).map((c: any) => c.key),
+      ).to.deep.equal(["COLLHEAD", "COLLMIGR"]);
+    });
+
+    it("changes nothing if a collection is unknown or in the trash", async function () {
+      for (const key of ["ZZZZZZZZ", "COLLGONE", "bad"]) {
+        const { code } = await call(filing, {
+          itemKey: "NOPDF001",
+          collections: ["COLLHEAD", key],
+        });
+        expect(code, key).to.equal(400);
+      }
+      expect(items[1]._collections).to.deep.equal([]);
+      expect(items[1]._saves).to.equal(0);
+    });
+
+    it("honours the collections and tags scopes, and still reads without them", async function () {
+      scopes = {};
+      let res = await call(filing, {
+        itemKey: "NOPDF001",
+        collections: ["COLLHEAD"],
+      });
+      expect(res.code).to.equal(403);
+      expect(res.body.scope).to.equal("collections");
+      res = await call(filing, { itemKey: "NOPDF001", addTags: ["x"] });
+      expect(res.body.scope).to.equal("tags");
+      res = await call(filing, { itemKey: "NOPDF001" });
+      expect(res.code).to.equal(200);
+      expect(res.body.canFile).to.equal(false);
+      expect(items[1]._saves).to.equal(0);
+    });
+
+    it("refuses a bad or unknown item", async function () {
+      expect((await call(filing, {})).code).to.equal(400);
+      expect((await call(filing, { itemKey: "ZZZZZZZZ" })).code).to.equal(404);
     });
   });
 
