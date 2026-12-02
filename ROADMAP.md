@@ -60,7 +60,7 @@ Branch: `milestone/pdf-queue`. Plan: `.claude/plans/plan-lite-2026-12-02.md` (Mi
 
 ## Changelog
 
-- 2026-12-02 — M5 Phase 5.4 passed for two papers after nine connector fixes found in live testing (alarm listener, EZproxy `url=` encoding, forwarding addresses, ScienceDirect route, tab download); no plugin code changed
+- 2026-12-02 — M5 Phase 5.4 passed for two papers after a series of connector fixes found in live testing (alarm listener, EZproxy `url=` encoding, forwarding addresses, ScienceDirect route, tab download); no plugin code changed
 - 2026-12-02 — Relicensed to AGPL-3.0-or-later (upstream MIT portions keep their notice in `LICENSE-MIT`). M5 started: PDF queue core, connector endpoints and three MCP tools built; `npm run check` passes; not yet run inside Zotero
 - 2026-10-05 — ROADMAP created; M1 (Zotero 10 compatibility) complete, v1.8.7 released
 - 2026-10-05 — M2 started; phases 2.1–2.4 done, Zotero 10 smoke test pending

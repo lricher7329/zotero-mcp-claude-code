@@ -70,6 +70,17 @@ describe("PDF queue", function () {
       expect(await queue.claimNext()).to.equal(null);
     });
 
+    it("tries an untried entry before retrying one that failed", async function () {
+      const { queue, advance } = makeQueue();
+      await queue.enqueue(candidate("AAAAAAAA"));
+      advance(1000);
+      await queue.enqueue(candidate("BBBBBBBB"));
+      await queue.claimNext();
+      await queue.fail("AAAAAAAA", "No PDF link");
+      expect((await queue.claimNext())?.itemKey).to.equal("BBBBBBBB");
+      expect((await queue.claimNext())?.itemKey).to.equal("AAAAAAAA");
+    });
+
     it("persists across a restart", async function () {
       const { queue, reopen } = makeQueue();
       await queue.enqueue(candidate("AAAAAAAA"));
