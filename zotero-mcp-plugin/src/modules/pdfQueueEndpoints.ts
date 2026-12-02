@@ -157,7 +157,7 @@ async function handleFail(requestData: any): Promise<any> {
   return json(200, { status });
 }
 
-function makeEndpoint(
+export function makeEndpoint(
   handler: (requestData: any) => Promise<any>,
   dataTypes: string[],
 ): any {

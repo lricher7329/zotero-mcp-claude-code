@@ -16,9 +16,10 @@ import {
   PdfQueueCandidate,
   PdfQueueStatus,
   extractDOI,
-  extractPMID,
   getPdfQueue,
 } from "./pdfQueue";
+
+import { itemPMID } from "./libraryLookup";
 
 declare const Zotero: any;
 
@@ -51,24 +52,13 @@ export function itemHasPDF(item: any): boolean {
   });
 }
 
-/** Zotero 10 has a PMID field; earlier versions keep it in Extra. */
-function pmidOf(item: any, extra: unknown): string | null {
-  let field = "";
-  try {
-    field = String(item.getField("PMID") || "").trim();
-  } catch {
-    // No such field in this Zotero version
-  }
-  return /^\d{1,9}$/.test(field) ? field : extractPMID(extra);
-}
-
 export function candidateFromItem(item: any): PdfQueueCandidate {
   const extra = item.getField("extra");
   return {
     itemKey: item.key,
     title: String(item.getField("title") || "").slice(0, 300),
     doi: extractDOI(item.getField("DOI"), extra),
-    pmid: pmidOf(item, extra),
+    pmid: itemPMID(item),
     url: item.getField("url") || null,
   };
 }

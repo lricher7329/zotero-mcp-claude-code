@@ -1,0 +1,227 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * Tests for the connector's on-page panel endpoints: library status by DOI
+ * or PMID, and a PDF request for one item.
+ */
+
+import { expect } from "chai";
+
+// serverPreferences reads Zotero.Prefs as it loads
+(globalThis as any).Zotero = {
+  ...((globalThis as any).Zotero || {}),
+  Prefs: ((globalThis as any).Zotero || {}).Prefs || {
+    get: () => undefined,
+    set: () => {},
+  },
+};
+(globalThis as any).ztoolkit = { log: () => {} };
+
+describe("library status endpoints", function () {
+  let items: any[];
+  let attachments: Record<string, any>;
+  let scopes: Record<string, boolean>;
+  let queueFile: any;
+  let status: (requestData: any) => Promise<any>;
+  let request: (requestData: any) => Promise<any>;
+  let savedGlobals: Record<string, any>;
+  let savedScopeCheck: any;
+
+  const makeItem = (
+    key: string,
+    fields: Record<string, string>,
+    attachmentIDs: string[] = [],
+  ) => ({
+    key,
+    id: key,
+    deleted: false,
+    isRegularItem: () => true,
+    getField: (f: string) => fields[f] || "",
+    getAttachments: () => attachmentIDs,
+  });
+
+  const call = async (handler: any, data: any) => {
+    const [code, type, body] = await handler({ data });
+    expect(type).to.equal("application/json");
+    return { code, body: JSON.parse(body) };
+  };
+
+  before(function () {
+    savedGlobals = {
+      Zotero: (globalThis as any).Zotero,
+      IOUtils: (globalThis as any).IOUtils,
+      PathUtils: (globalThis as any).PathUtils,
+    };
+    savedScopeCheck = require("../src/modules/serverPreferences")
+      .serverPreferences.isScopeEnabled;
+    (globalThis as any).ztoolkit = { log: () => {} };
+    (globalThis as any).PathUtils = { join: (...p: string[]) => p.join("/") };
+    (globalThis as any).IOUtils = {
+      exists: async () => queueFile !== undefined,
+      readJSON: async () => queueFile,
+      writeJSON: async (_p: string, data: any) => {
+        queueFile = JSON.parse(JSON.stringify(data));
+      },
+    };
+    class Search {
+      libraryID = 0;
+      private value = "";
+      addCondition(field: string, _op: string, value?: string) {
+        if (field !== "deleted") this.value = String(value);
+      }
+      // As loose as the real thing: any field containing the text, any case
+      async search() {
+        return items
+          .filter((i) =>
+            ["DOI", "PMID", "extra", "title"].some((f) =>
+              i.getField(f).toLowerCase().includes(this.value.toLowerCase()),
+            ),
+          )
+          .map((i) => i.id);
+      }
+    }
+    (globalThis as any).Zotero = {
+      ...((globalThis as any).Zotero || {}),
+      Prefs: { get: () => undefined, set: () => {} },
+      DataDirectory: { dir: "/data" },
+      Libraries: { userLibraryID: 1 },
+      Search,
+      Items: {
+        getAsync: async (ids: string[]) =>
+          items.filter((i) => ids.includes(i.id)),
+        get: (id: string) => attachments[id],
+        getByLibraryAndKey: (_lib: number, key: string) =>
+          items.find((i) => i.key === key) || false,
+      },
+    };
+    require("../src/modules/serverPreferences").serverPreferences.isScopeEnabled =
+      (s: string) => !!scopes[s];
+    const mod = require("../src/modules/libraryStatusEndpoint");
+    status = mod.handleLibraryStatus;
+    request = mod.handleQueueRequest;
+  });
+
+  after(function () {
+    Object.assign(globalThis as any, savedGlobals);
+    require("../src/modules/serverPreferences").serverPreferences.isScopeEnabled =
+      savedScopeCheck;
+    require("../src/modules/pdfQueue").resetPdfQueue();
+  });
+
+  beforeEach(function () {
+    require("../src/modules/pdfQueue").resetPdfQueue();
+    queueFile = undefined;
+    scopes = { import: true };
+    attachments = {
+      PDF1: { deleted: false, attachmentContentType: "application/pdf" },
+    };
+    items = [
+      makeItem("WITHPDF1", { DOI: "10.1000/has-pdf", title: "Held" }, ["PDF1"]),
+      makeItem("NOPDF001", { DOI: "10.1000/no-pdf", title: "No file" }),
+      makeItem("PMIDONLY", { PMID: "4053936", title: "By PMID" }),
+      makeItem("NODOI001", { title: "No identifier" }),
+      makeItem("MENTIONS", {
+        title: "A reply to 10.1000/other",
+        extra: "see 10.1000/other and 99999",
+      }),
+    ];
+  });
+
+  describe("libraryStatus", function () {
+    it("needs a DOI or a PMID", async function () {
+      for (const data of [{}, { doi: "not a doi" }, { pmid: "abc" }, null]) {
+        expect((await call(status, data)).code).to.equal(400);
+      }
+    });
+
+    it("reports an item held with its PDF", async function () {
+      const { code, body } = await call(status, {
+        doi: "https://doi.org/10.1000/HAS-PDF",
+      });
+      expect(code).to.equal(200);
+      expect(body).to.deep.equal({
+        inLibrary: true,
+        itemKey: "WITHPDF1",
+        title: "Held",
+        hasPDF: true,
+        queueStatus: null,
+        lastError: null,
+      });
+    });
+
+    it("reports an item held without a PDF", async function () {
+      const { body } = await call(status, { doi: "10.1000/no-pdf" });
+      expect(body.inLibrary).to.equal(true);
+      expect(body.hasPDF).to.equal(false);
+      expect(body.queueStatus).to.equal(null);
+    });
+
+    it("finds an item held under its PMID only", async function () {
+      const { body } = await call(status, {
+        doi: "10.1000/unknown-here",
+        pmid: "4053936",
+      });
+      expect(body.itemKey).to.equal("PMIDONLY");
+    });
+
+    it("says so when the paper isn't in the library", async function () {
+      const { code, body } = await call(status, { doi: "10.1000/absent" });
+      expect(code).to.equal(200);
+      expect(body).to.deep.equal({ inLibrary: false });
+    });
+
+    it("doesn't count an item that only mentions the identifier", async function () {
+      expect(
+        (await call(status, { doi: "10.1000/other" })).body.inLibrary,
+      ).to.equal(false);
+      expect((await call(status, { pmid: "99999" })).body.inLibrary).to.equal(
+        false,
+      );
+    });
+
+    it("carries the queue's state and last error", async function () {
+      await call(request, { itemKey: "NOPDF001" });
+      let { body } = await call(status, { doi: "10.1000/no-pdf" });
+      expect(body.queueStatus).to.equal("queued");
+
+      const queue = require("../src/modules/pdfQueue").getPdfQueue();
+      await queue.claimNext();
+      await queue.fail("NOPDF001", "No PDF link on example.org", {
+        retry: false,
+      });
+      ({ body } = await call(status, { doi: "10.1000/no-pdf" }));
+      expect(body.queueStatus).to.equal("failed");
+      expect(body.lastError).to.equal("No PDF link on example.org");
+    });
+  });
+
+  describe("pdfQueue/request", function () {
+    it("queues an item that has a DOI and no PDF", async function () {
+      const { code, body } = await call(request, { itemKey: "NOPDF001" });
+      expect(code).to.equal(200);
+      expect(body.outcome).to.equal("queued");
+      expect(
+        (await call(request, { itemKey: "NOPDF001" })).body.outcome,
+      ).to.equal("already_queued");
+    });
+
+    it("refuses as request_pdf does", async function () {
+      expect((await call(request, { itemKey: "WITHPDF1" })).body).to.deep.equal(
+        { outcome: "refused", reason: "already_has_pdf" },
+      );
+      expect(
+        (await call(request, { itemKey: "NODOI001" })).body.reason,
+      ).to.equal("no_doi");
+      expect(
+        (await call(request, { itemKey: "ZZZZZZZZ" })).body.outcome,
+      ).to.equal("error");
+      expect((await call(request, {})).code).to.equal(400);
+    });
+
+    it("needs the import scope", async function () {
+      scopes = {};
+      const { code, body } = await call(request, { itemKey: "NOPDF001" });
+      expect(code).to.equal(403);
+      expect(body.error).to.equal("IMPORT_SCOPE_DISABLED");
+    });
+  });
+});
