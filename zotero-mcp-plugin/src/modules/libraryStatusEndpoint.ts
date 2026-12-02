@@ -7,6 +7,9 @@
  *     -> { inLibrary: true, itemKey, title, hasPDF, pdfKey, queueStatus, lastError }
  *   POST /connector/pdfQueue/request  { itemKey }
  *     -> { outcome, reason? }   (the same checks as the request_pdf tool)
+ *   POST /connector/openItem          { itemKey, what: "pdf" | "item" }
+ *     -> { opened }   (opens a PDF in the reader, or selects an item, and
+ *                      brings Zotero to the front)
  *
  * libraryStatus only reads, and only answers for an exact DOI or PMID, so
  * it can't be used to browse the library. The request needs the `import`
@@ -23,6 +26,7 @@ declare const Zotero: any;
 const PATHS = {
   status: "/connector/libraryStatus",
   request: "/connector/pdfQueue/request",
+  open: "/connector/openItem",
 };
 
 const json = (status: number, body: Record<string, any>) => [
@@ -78,6 +82,36 @@ export async function handleQueueRequest(requestData: any): Promise<any> {
   }
 }
 
+export async function handleOpenItem(requestData: any): Promise<any> {
+  const data = requestData?.data || {};
+  if (typeof data.itemKey !== "string" || !/^[A-Z0-9]{8}$/.test(data.itemKey)) {
+    return json(400, { error: "ITEM_KEY_REQUIRED" });
+  }
+  const item = Zotero.Items.getByLibraryAndKey(
+    Zotero.Libraries.userLibraryID,
+    data.itemKey,
+  );
+  if (!item || item.deleted) return json(404, { error: "ITEM_NOT_FOUND" });
+
+  if (data.what === "pdf") {
+    if (!item.isAttachment?.())
+      return json(400, { error: "NOT_AN_ATTACHMENT" });
+    await Zotero.Reader.open(item.id);
+  } else {
+    const pane = Zotero.getActiveZoteroPane?.();
+    if (!pane) return json(503, { error: "NO_WINDOW" });
+    await pane.selectItem(item.id);
+    Zotero.getMainWindow?.()?.focus();
+  }
+  // Bring Zotero in front of the browser
+  try {
+    Zotero.Utilities.Internal.activate();
+  } catch {
+    // Not available on this platform or version; the window still changed
+  }
+  return json(200, { opened: true });
+}
+
 export function registerLibraryStatusEndpoints(): void {
   const endpoints = Zotero.Server.Endpoints;
   endpoints[PATHS.status] = makeEndpoint(handleLibraryStatus, [
@@ -86,6 +120,7 @@ export function registerLibraryStatusEndpoints(): void {
   endpoints[PATHS.request] = makeEndpoint(handleQueueRequest, [
     "application/json",
   ]);
+  endpoints[PATHS.open] = makeEndpoint(handleOpenItem, ["application/json"]);
 }
 
 export function unregisterLibraryStatusEndpoints(): void {

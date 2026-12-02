@@ -23,6 +23,8 @@ describe("library status endpoints", function () {
   let queueFile: any;
   let status: (requestData: any) => Promise<any>;
   let request: (requestData: any) => Promise<any>;
+  let open: (requestData: any) => Promise<any>;
+  let opened: string[];
   let savedGlobals: Record<string, any>;
   let savedScopeCheck: any;
 
@@ -90,14 +92,29 @@ describe("library status endpoints", function () {
           items.filter((i) => ids.includes(i.id)),
         get: (id: string) => attachments[id],
         getByLibraryAndKey: (_lib: number, key: string) =>
-          items.find((i) => i.key === key) || false,
+          items.find((i) => i.key === key) ||
+          Object.values(attachments).find((a: any) => a.key === key) ||
+          false,
       },
+      Reader: {
+        open: async (id: string) => {
+          opened.push(`reader:${id}`);
+        },
+      },
+      getActiveZoteroPane: () => ({
+        selectItem: async (id: string) => {
+          opened.push(`select:${id}`);
+        },
+      }),
+      getMainWindow: () => ({ focus: () => opened.push("focus") }),
+      Utilities: { Internal: { activate: () => opened.push("activate") } },
     };
     require("../src/modules/serverPreferences").serverPreferences.isScopeEnabled =
       (s: string) => !!scopes[s];
     const mod = require("../src/modules/libraryStatusEndpoint");
     status = mod.handleLibraryStatus;
     request = mod.handleQueueRequest;
+    open = mod.handleOpenItem;
   });
 
   after(function () {
@@ -111,9 +128,12 @@ describe("library status endpoints", function () {
     require("../src/modules/pdfQueue").resetPdfQueue();
     queueFile = undefined;
     scopes = { import: true };
+    opened = [];
     attachments = {
       PDF1: {
         key: "PDFKEY01",
+        id: "PDF1",
+        isAttachment: () => true,
         deleted: false,
         attachmentContentType: "application/pdf",
       },
@@ -197,6 +217,32 @@ describe("library status endpoints", function () {
       ({ body } = await call(status, { doi: "10.1000/no-pdf" }));
       expect(body.queueStatus).to.equal("failed");
       expect(body.lastError).to.equal("No PDF link on example.org");
+    });
+  });
+
+  describe("openItem", function () {
+    it("opens a PDF in the reader and brings Zotero forward", async function () {
+      const { code, body } = await call(open, {
+        itemKey: "PDFKEY01",
+        what: "pdf",
+      });
+      expect(code).to.equal(200);
+      expect(body).to.deep.equal({ opened: true });
+      expect(opened).to.deep.equal(["reader:PDF1", "activate"]);
+    });
+
+    it("selects an item in the library", async function () {
+      await call(open, { itemKey: "NOPDF001", what: "item" });
+      expect(opened).to.deep.equal(["select:NOPDF001", "focus", "activate"]);
+    });
+
+    it("refuses a bad key, a missing item, and a non-PDF as a PDF", async function () {
+      expect((await call(open, { itemKey: "../etc" })).code).to.equal(400);
+      expect((await call(open, { itemKey: "ZZZZZZZZ" })).code).to.equal(404);
+      expect(
+        (await call(open, { itemKey: "NOPDF001", what: "pdf" })).code,
+      ).to.equal(400);
+      expect(opened).to.deep.equal([]);
     });
   });
 
