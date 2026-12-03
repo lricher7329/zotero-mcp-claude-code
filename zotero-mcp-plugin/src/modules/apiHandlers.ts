@@ -850,10 +850,16 @@ export async function handleSearchFulltext(
       0,
       Math.min(isNaN(rawCtx) ? 200 : rawCtx, 4000),
     );
+    const rawPerItem = parseInt(query.get("maxMatchesPerItem") || "10", 10);
+    const maxMatchesPerItem = Math.max(
+      1,
+      Math.min(isNaN(rawPerItem) ? 10 : rawPerItem, 100),
+    );
     const options = {
       itemKeys: query.get("itemKeys")?.split(",") || null,
       contextLength,
       maxResults,
+      maxMatchesPerItem,
       caseSensitive: query.get("caseSensitive") === "true",
     };
 

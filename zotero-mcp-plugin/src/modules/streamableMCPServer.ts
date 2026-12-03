@@ -46,6 +46,11 @@ import {
   handleRequestPdf,
 } from "./pdfQueueHandlers";
 import { handleCaptureReference } from "./captureReference";
+import {
+  handleCaptureReferences,
+  handleCheckIdentifiers,
+} from "./identifierBatch";
+import { handleExportBibtex } from "./bibtexExport";
 import { serverPreferences, type WriteScope } from "./serverPreferences";
 import { SERVER_INFO_VERSION } from "./httpServer";
 
@@ -1263,7 +1268,13 @@ export class StreamableMCPServer {
             },
             maxResults: {
               type: "number",
-              description: "Maximum results to return (overrides mode default)",
+              description:
+                "Maximum items to return (overrides mode default). Counts items, not matches",
+            },
+            maxMatchesPerItem: {
+              type: "number",
+              description:
+                "Matches shown for each item (default 10, max 100). totalMatches gives the full count. With itemKeys, the answer also lists each item under `searched` with whether it had full text to search",
             },
             caseSensitive: {
               type: "boolean",
@@ -1468,6 +1479,53 @@ export class StreamableMCPServer {
             "At least one identifier (doi, isbn, or pmid) is required",
         },
       },
+      {
+        name: "check_identifiers",
+        description:
+          "For a list of DOIs, PMIDs or arXiv IDs, say which papers are already in the library, in one call. " +
+          "One short row per identifier, in the order given: held (true or false), and for a held paper its item key, title, " +
+          "whether it has a PDF and its PDF queue state. Use it to mark search results as held or new before triage. " +
+          "Up to 200 identifiers. Reads only.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            identifiers: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "DOIs, PMIDs or arXiv IDs (doi.org, PubMed and arXiv URLs also work). Copy each from its source; never type one from memory",
+            },
+          },
+          required: ["identifiers"],
+        },
+      },
+      {
+        name: "export_bibtex",
+        description:
+          "BibTeX or BibLaTeX for a list of items or a whole collection, from Zotero's own export, " +
+          "with each item's citation key listed beside its item key. " +
+          "Use it to write a draft's references.bib and to find the key to cite an item by. Up to 300 items.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            itemKeys: {
+              type: "array",
+              items: { type: "string" },
+              description: "Items to export",
+            },
+            collectionKey: {
+              type: "string",
+              description:
+                "Export every item in this collection (can be combined with itemKeys)",
+            },
+            format: {
+              type: "string",
+              enum: ["bibtex", "biblatex"],
+              description: "Default bibtex",
+            },
+          },
+        },
+      },
       // PDF queue: read tools
       {
         name: "list_items_missing_pdf",
@@ -1501,8 +1559,8 @@ export class StreamableMCPServer {
       {
         name: "pdf_queue_status",
         description:
-          "Report on PDF requests made with request_pdf: counts by status and, per item, " +
-          "whether it is queued, being fetched, done, or failed, with the failure reason. " +
+          "Report on PDF requests made with request_pdf. With no arguments: counts by status only. " +
+          "With itemKeys, status or detail: also each entry, saying whether it is queued, being fetched, done, or failed, with the failure reason. " +
           "Items are fetched by the browser extension, so nothing progresses while the browser is closed " +
           "or signed out of the library proxy.",
         inputSchema: {
@@ -1517,6 +1575,15 @@ export class StreamableMCPServer {
               type: "string",
               enum: ["queued", "fetching", "done", "failed"],
               description: "Only entries with this status (optional)",
+            },
+            detail: {
+              type: "boolean",
+              description:
+                "List entries even with no filter, most recently changed first (default false)",
+            },
+            limit: {
+              type: "number",
+              description: "Maximum entries to list (default 50, max 200)",
             },
           },
         },
@@ -1651,6 +1718,11 @@ export class StreamableMCPServer {
                 type: "array",
                 items: { type: "string" },
                 description: "Tags to add to the note",
+              },
+              collectionKey: {
+                type: "string",
+                description:
+                  "Collection to file a standalone note in (not with itemKey)",
               },
             },
             required: ["content"],
@@ -2228,6 +2300,41 @@ export class StreamableMCPServer {
       },
     });
 
+    writeTools.push({
+      name: "capture_references",
+      description:
+        "capture_reference for a list: add up to 25 papers from their identifiers in one call, " +
+        "file them in one collection with the same tags, and queue their PDFs. " +
+        "One short row per identifier, in the order given, with the outcome (created, already_in_library, not_found) and the title Zotero found. " +
+        "The same rules apply: metadata comes from Zotero's lookup, never from memory, and each identifier must be copied from its source. " +
+        "One identifier failing does not stop the rest. Use it after the user has picked the papers to keep.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          identifiers: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "DOIs, PMIDs, arXiv IDs or ISBNs, at most 25. For more, call again with the next 25",
+          },
+          collectionKey: {
+            type: "string",
+            description: "Collection to file every item in (optional)",
+          },
+          tags: {
+            type: "array",
+            items: { type: "string" },
+            description: "Tags to add to every item (optional, max 20)",
+          },
+          requestPdf: {
+            type: "boolean",
+            description: "Queue the full-text PDFs (default true)",
+          },
+        },
+        required: ["identifiers"],
+      },
+    });
+
     // Map each write tool to the scope(s) it requires. Only tools whose
     // scopes are all enabled get advertised. Source of truth lives here in
     // tools/list; the handlers themselves enforce the same scopes.
@@ -2258,6 +2365,7 @@ export class StreamableMCPServer {
       import_attachment_url: ["import"],
       request_pdf: ["import"],
       capture_reference: ["metadata", "import"],
+      capture_references: ["metadata", "import"],
     };
 
     for (const wt of writeTools) {
@@ -2513,6 +2621,18 @@ export class StreamableMCPServer {
 
         case "capture_reference":
           result = await handleCaptureReference(args);
+          break;
+
+        case "capture_references":
+          result = await handleCaptureReferences(args);
+          break;
+
+        case "check_identifiers":
+          result = await handleCheckIdentifiers(args);
+          break;
+
+        case "export_bibtex":
+          result = await handleExportBibtex(args || {});
           break;
 
         case "list_items_missing_pdf":

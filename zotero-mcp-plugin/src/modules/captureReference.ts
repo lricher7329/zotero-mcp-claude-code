@@ -150,37 +150,44 @@ async function queuePdf(item: any): Promise<Record<string, any>> {
   return { outcome: await getPdfQueue().enqueue(candidate) };
 }
 
-export async function handleCaptureReference(args: any): Promise<any> {
+export interface CaptureOptions {
+  wantPdf: boolean;
+  collectionID: number | null;
+  tags: string[];
+}
+
+/** Check the write scopes and read the options every capture call shares. */
+export function readCaptureOptions(args: any): CaptureOptions {
   if (!isScopeEnabled("metadata")) throw new WriteDisabledError("metadata");
   if (!isScopeEnabled("import")) throw new WriteDisabledError("import");
+  return {
+    wantPdf: args?.requestPdf !== false,
+    collectionID: args?.collectionKey
+      ? resolveCollectionID(args.collectionKey)
+      : null,
+    tags: Array.isArray(args?.tags)
+      ? args.tags
+          .filter((t: unknown) => typeof t === "string" && t.trim())
+          .map((t: string) => t.trim().slice(0, 200))
+          .slice(0, MAX_TAGS)
+      : [],
+  };
+}
 
-  const id = parseIdentifier(args?.identifier);
-  if (!id) {
-    throw new Error(
-      "identifier must be one DOI, PMID, arXiv ID or ISBN (a doi.org, PubMed or arXiv URL also works)",
-    );
-  }
-  const wantPdf = args?.requestPdf !== false;
-  const collectionID = args?.collectionKey
-    ? resolveCollectionID(args.collectionKey)
-    : null;
-  const tags: string[] = Array.isArray(args?.tags)
-    ? args.tags
-        .filter((t: unknown) => typeof t === "string" && t.trim())
-        .map((t: string) => t.trim().slice(0, 200))
-        .slice(0, MAX_TAGS)
-    : [];
+export type CaptureResult =
+  | { outcome: "not_found" }
+  | {
+      outcome: "already_in_library" | "created";
+      item: Record<string, any>;
+      pdf: Record<string, any>;
+    };
 
-  const notFound = () => ({
-    success: false,
-    action: "capture_reference",
-    identifier: id,
-    outcome: "not_found",
-    note:
-      "Zotero's lookup found no record for this identifier. Check it for typos; " +
-      "do not create the item from memory.",
-    timestamp: new Date().toISOString(),
-  });
+/** Capture one parsed identifier. Shared by capture_reference and capture_references. */
+export async function captureOne(
+  id: ParsedIdentifier,
+  options: CaptureOptions,
+): Promise<CaptureResult> {
+  const { wantPdf, collectionID, tags } = options;
 
   let item = await findExisting(
     id.type === "DOI" ? id.value : null,
@@ -191,7 +198,7 @@ export async function handleCaptureReference(args: any): Promise<any> {
     // the paper may be in the library under that even though it was asked for
     // by PMID (or the other way round)
     const found = await lookUp(id, false, null);
-    if (!found) return notFound();
+    if (!found) return { outcome: "not_found" };
     const foundDOI = extractDOI(found.DOI, found.extra);
     const foundPMID =
       typeof found.PMID === "string" && /^\d{1,9}$/.test(found.PMID.trim())
@@ -202,7 +209,7 @@ export async function handleCaptureReference(args: any): Promise<any> {
   const existed = !!item;
   if (!item) {
     item = await lookUp(id, true, collectionID);
-    if (!item) return notFound();
+    if (!item) return { outcome: "not_found" };
   }
 
   // Tags and collection are applied to an existing item too, so a capture
@@ -221,13 +228,43 @@ export async function handleCaptureReference(args: any): Promise<any> {
   if (changed) await item.saveTx();
 
   return {
-    success: true,
-    action: "capture_reference",
-    identifier: id,
     outcome: existed ? "already_in_library" : "created",
     item: summarize(item),
     pdf: wantPdf ? await queuePdf(item) : { outcome: "not_requested" },
-    note: wantPdf
+  };
+}
+
+export async function handleCaptureReference(args: any): Promise<any> {
+  const options = readCaptureOptions(args);
+  const id = parseIdentifier(args?.identifier);
+  if (!id) {
+    throw new Error(
+      "identifier must be one DOI, PMID, arXiv ID or ISBN (a doi.org, PubMed or arXiv URL also works)",
+    );
+  }
+
+  const result = await captureOne(id, options);
+  if (result.outcome === "not_found") {
+    return {
+      success: false,
+      action: "capture_reference",
+      identifier: id,
+      outcome: "not_found",
+      note:
+        "Zotero's lookup found no record for this identifier. Check it for typos; " +
+        "do not create the item from memory.",
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  return {
+    success: true,
+    action: "capture_reference",
+    identifier: id,
+    outcome: result.outcome,
+    item: result.item,
+    pdf: result.pdf,
+    note: options.wantPdf
       ? "If the PDF was queued, the browser extension fetches it within a few minutes " +
         "while the browser is open and signed in to the library proxy. " +
         "Check with pdf_queue_status before reading the full text."

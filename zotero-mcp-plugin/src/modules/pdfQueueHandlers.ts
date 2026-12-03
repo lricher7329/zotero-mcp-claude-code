@@ -214,15 +214,28 @@ export async function handlePdfQueueStatus(args: any): Promise<any> {
     throw new Error("status must be one of: queued, fetching, done, failed");
   }
   const queue = getPdfQueue();
-  const entries = await queue.list({
-    status,
-    itemKeys: Array.isArray(args?.itemKeys) ? args.itemKeys : undefined,
-  });
+  const itemKeys = Array.isArray(args?.itemKeys) ? args.itemKeys : undefined;
+  const counts = await queue.counts();
+  // With no filter the whole queue can be hundreds of entries, so the
+  // default answer is the counts alone
+  if (!status && !itemKeys && args?.detail !== true) {
+    return {
+      counts,
+      note: "Counts only. Pass itemKeys or status for entries, or detail: true for the most recent ones.",
+    };
+  }
+  const rawLimit = Number(args?.limit);
+  const limit = Math.max(
+    1,
+    Math.min(Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 50, 200),
+  );
+  const entries = await queue.list({ status, itemKeys });
   return {
-    counts: await queue.counts(),
-    returned: entries.length,
+    counts,
+    matched: entries.length,
+    returned: Math.min(entries.length, limit),
     entries: entries
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, 200),
+      .slice(0, limit),
   };
 }
