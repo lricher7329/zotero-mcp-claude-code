@@ -3,6 +3,7 @@
  *
  *   POST /connector/itemFiling  { itemKey }
  *     -> { itemKey, collections: [{ key, name, level, member }], tags, canFile, canTag }
+ *        (tags: the ones added by hand, not the automatic keywords)
  *   POST /connector/itemFiling  { itemKey, collections?: [keys], addTags?: [names] }
  *     -> the same, after the change
  *
@@ -76,7 +77,11 @@ function describe(item: any): Record<string, any> {
   return {
     itemKey: item.key,
     collections: collectionRows(new Set(item.getCollections())),
-    tags: (item.getTags() || []).map((t: any) => String(t.tag)),
+    // Only the tags someone added. Automatic ones (type 1: the publisher's or
+    // PubMed's keywords, saved with the item) would crowd the card.
+    tags: (item.getTags() || [])
+      .filter((t: any) => t.type !== 1)
+      .map((t: any) => String(t.tag)),
     canFile: isScopeEnabled("collections"),
     canTag: isScopeEnabled("tags"),
   };

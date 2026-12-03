@@ -49,7 +49,10 @@ describe("library status endpoints", function () {
       setCollections: (ids: number[]) => {
         item._collections = ids;
       },
-      getTags: () => item._tags.map((tag: string) => ({ tag })),
+      getTags: () => [
+        ...item._tags.map((tag: string) => ({ tag })),
+        ...(item._autoTags || []).map((tag: string) => ({ tag, type: 1 })),
+      ],
       addTag: (tag: string) => {
         if (!item._tags.includes(tag)) item._tags.push(tag);
       },
@@ -295,6 +298,8 @@ describe("library status endpoints", function () {
     it("lists the collections as a tree with the item's own ticked", async function () {
       items[1]._collections = [3];
       items[1]._tags = ["autonomic"];
+      // Keywords that came with the record are left out
+      items[1]._autoTags = ["Humans", "Adult"];
       const { code, body } = await call(filing, { itemKey: "NOPDF001" });
       expect(code).to.equal(200);
       expect(body).to.deep.equal({
