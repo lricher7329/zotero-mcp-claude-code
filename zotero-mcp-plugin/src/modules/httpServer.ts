@@ -1283,6 +1283,6 @@ export class HttpServer {
 
 // Single source of truth for the version reported in /capabilities and
 // /mcp/status. Bumped during release per zotero-mcp-plugin/CLAUDE.md.
-export const SERVER_INFO_VERSION = "1.8.10";
+export const SERVER_INFO_VERSION = "1.9.0";
 
 export const httpServer = new HttpServer();
