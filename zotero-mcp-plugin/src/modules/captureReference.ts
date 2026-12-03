@@ -116,6 +116,15 @@ async function lookUp(
       timeout,
     ]);
     return (items && items[0]) || null;
+  } catch (e: any) {
+    // Zotero throws this when every translator comes back empty: the
+    // identifier is well formed but nothing knows it. That is "not found".
+    if (
+      /No items returned from any translator/i.test(String(e?.message || e))
+    ) {
+      return null;
+    }
+    throw e;
   } finally {
     clearTimeout(timer);
   }

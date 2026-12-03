@@ -326,6 +326,29 @@ describe("identifier list tools", function () {
       expect(heldItem._collections).to.deep.equal([7]);
     });
 
+    it("reports not_found when Zotero's lookup throws for an unknown identifier", async function () {
+      const real = (globalThis as any).Zotero.Translate.Search;
+      class Empty extends real {
+        async translate() {
+          throw new Error("No items returned from any translator");
+        }
+      }
+      (globalThis as any).Zotero.Translate.Search = Empty;
+      try {
+        const out = await batch.handleCaptureReferences({
+          identifiers: ["10.9999/no-such-doi"],
+        });
+        expect(out.results[0]).to.deep.equal({
+          identifier: "10.9999/no-such-doi",
+          outcome: "not_found",
+        });
+        expect(out.notFound).to.equal(1);
+        expect(out.failed).to.equal(0);
+      } finally {
+        (globalThis as any).Zotero.Translate.Search = real;
+      }
+    });
+
     it("carries on after one lookup throws", async function () {
       const real = (globalThis as any).Zotero.Translate.Search;
       class Flaky extends real {

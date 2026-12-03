@@ -12,7 +12,7 @@
 - **Released:** v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
 - **Active milestone:** M7, agent batch tools and fixes
 - **Branch:** `milestone/agent-batch-tools`
-- **Next step:** phases 7.1 to 7.7 are written and pass `npm run check` (230 unit tests). Install the build in Zotero and try each change there (7.8), then release v1.10.0
+- **Next step:** release v1.10.0 (M7 is written, passes `npm run check`, and was tried in a running Zotero on 2026-12-03). Then simplify the `literature-discovery` and `check-claims` skills in `~/Code/tools/claude-research` to use the list tools
 - **Updated:** 2026-12-03
 
 ## Milestones
@@ -74,7 +74,8 @@ Branch: `milestone/agent-batch-tools`. Plan: `.claude/plans/plan-lite-2026-12-03
 - [x] Phase 7.5 — `search_fulltext`: `maxMatchesPerItem`, and each searched item's text status
 - [x] Phase 7.6 — `pdf_queue_status`: counts only by default
 - [x] Phase 7.7 — `citationKey` from Zotero's own field; `export_bibtex`
-- [ ] Phase 7.8 — Try it in a running Zotero; release v1.10.0
+- [~] Phase 7.8 — Tried in a running Zotero 10 on 2026-12-03 (build installed over v1.9.1): requests of 4,641, 6,141 and 8,141 bytes answer at once; `check_identifiers` (held with PDF, held and queued, not held, not an identifier, repeat); `export_bibtex` for three items; `citationKey` in `get_item_details`; `search_fulltext` with `maxMatchesPerItem: 60` showed all 48 matches and marked an item with no PDF as `no_full_text`; `pdf_queue_status` with no arguments is counts only; a 5,308-character note filed in a collection saved whole (then trashed); `capture_references` with held papers, a repeat and an unknown DOI. That run showed an unknown DOI came back as an error, not `not_found`: fixed, in `capture_reference` too. **Not tried live:** `capture_references` creating a new item (same code path as `capture_reference`), `export_bibtex` by collection or as BibLaTeX. **Still to do:** release v1.10.0
+- Note for a later change: `export_bibtex` puts an item's tags in the entry's `keywords` field, as Zotero's export does. A draft's `references.bib` would carry them
 
 ## Detail Documents
 
