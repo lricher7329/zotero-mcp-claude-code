@@ -4,7 +4,7 @@
  *   POST /connector/itemFiling  { itemKey }
  *     -> { itemKey, collections: [{ key, name, level, member }], tags, canFile, canTag }
  *        (tags: the ones added by hand, not the automatic keywords)
- *   POST /connector/itemFiling  { itemKey, collections?: [keys], addTags?: [names] }
+ *   POST /connector/itemFiling  { itemKey, collections?: [keys], addTags?: [names], removeTags?: [names] }
  *     -> the same, after the change
  *
  * `collections` is the full set the item should be in afterwards. Changing
@@ -128,6 +128,19 @@ export async function handleItemFiling(requestData: any): Promise<any> {
       }
       for (const tag of tags) item.addTag(tag, 0);
       changed = true;
+    }
+  }
+  if (Array.isArray(data.removeTags)) {
+    const tags = data.removeTags
+      .filter((t: unknown) => typeof t === "string" && t)
+      .slice(0, MAX_TAGS);
+    if (tags.length) {
+      if (!isScopeEnabled("tags")) {
+        return json(403, { error: "SCOPE_DISABLED", scope: "tags" });
+      }
+      for (const tag of tags) {
+        if (item.removeTag(tag)) changed = true;
+      }
     }
   }
   if (changed) await item.saveTx();

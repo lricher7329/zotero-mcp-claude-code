@@ -53,6 +53,11 @@ describe("library status endpoints", function () {
         ...item._tags.map((tag: string) => ({ tag })),
         ...(item._autoTags || []).map((tag: string) => ({ tag, type: 1 })),
       ],
+      removeTag: (tag: string) => {
+        const had = item._tags.includes(tag);
+        item._tags = item._tags.filter((t: string) => t !== tag);
+        return had;
+      },
       addTag: (tag: string) => {
         if (!item._tags.includes(tag)) item._tags.push(tag);
       },
@@ -341,6 +346,24 @@ describe("library status endpoints", function () {
       }
       expect(items[1]._collections).to.deep.equal([]);
       expect(items[1]._saves).to.equal(0);
+    });
+
+    it("removes a tag, and saves nothing when the item never had it", async function () {
+      items[1]._tags = ["autonomic", "rct"];
+      let res = await call(filing, {
+        itemKey: "NOPDF001",
+        removeTags: ["rct"],
+      });
+      expect(res.body.tags).to.deep.equal(["autonomic"]);
+      expect(items[1]._saves).to.equal(1);
+      res = await call(filing, { itemKey: "NOPDF001", removeTags: ["nope"] });
+      expect(items[1]._saves).to.equal(1);
+      scopes = { collections: true };
+      res = await call(filing, {
+        itemKey: "NOPDF001",
+        removeTags: ["autonomic"],
+      });
+      expect(res.code).to.equal(403);
     });
 
     it("honours the collections and tags scopes, and still reads without them", async function () {
