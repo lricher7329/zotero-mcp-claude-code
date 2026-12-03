@@ -9,10 +9,10 @@
 - **Tier:** C — Direct (solo tooling; remote CI is the tag-triggered release workflow only)
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
-- **Released:** v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
-- **Active milestone:** M7, agent batch tools and fixes
-- **Branch:** `milestone/agent-batch-tools`
-- **Next step:** release v1.10.0 (M7 is written, passes `npm run check`, and was tried in a running Zotero on 2026-12-03). Then simplify the `literature-discovery` and `check-claims` skills in `~/Code/tools/claude-research` to use the list tools
+- **Released:** v1.10.0 (2026-12-03) — list tools for agents (`check_identifiers`, `capture_references`, `export_bibtex`) and the fix for requests of 4 to 8 KB (M7). Before that, v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
+- **Active milestone:** none. M7 shipped in v1.10.0
+- **Branch:** `main`
+- **Next step:** none scheduled in this repo. Candidates: an option for `export_bibtex` to leave tags out of `keywords`; items in `IDEAS.md`. In `~/Code/tools/claude-research`, simplify the `literature-discovery` and `check-claims` skills to use the list tools
 - **Updated:** 2026-12-03
 
 ## Milestones
@@ -64,8 +64,8 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 - [x] `itemFiling` accepts `removeTags` and lists only hand-added tags
 - [x] `POST /connector/pdfFile` — one library PDF's bytes (base64, up to 20 MB) for the card's first-page picture (`pdfFileEndpoint.ts`, read-only). Unit tests only; released in v1.9.1
 
-### M7 — Agent batch tools and fixes  `[~] in progress`
-Branch: `milestone/agent-batch-tools`. Plan: `.claude/plans/plan-lite-2026-12-03.md`. Gaps recorded by the `literature-discovery` and `check-claims` skills in `~/Code/tools/claude-research`.
+### M7 — Agent batch tools and fixes  `[x] complete`
+Branch: `milestone/agent-batch-tools` · Release: v1.10.0 (2026-12-03). Plan: `.claude/plans/plan-lite-2026-12-03.md`. Gaps recorded by the `literature-discovery` and `check-claims` skills in `~/Code/tools/claude-research`.
 
 - [x] Phase 7.1 — Requests of about 4 to 8 KB fail after 10 seconds with "Parse error" (seen as `add_note` failing on a long note): read the request as bytes and decode once
 - [x] Phase 7.2 — `check_identifiers`: which of these identifiers are in the library, one compact row each
@@ -74,7 +74,7 @@ Branch: `milestone/agent-batch-tools`. Plan: `.claude/plans/plan-lite-2026-12-03
 - [x] Phase 7.5 — `search_fulltext`: `maxMatchesPerItem`, and each searched item's text status
 - [x] Phase 7.6 — `pdf_queue_status`: counts only by default
 - [x] Phase 7.7 — `citationKey` from Zotero's own field; `export_bibtex`
-- [~] Phase 7.8 — Tried in a running Zotero 10 on 2026-12-03 (build installed over v1.9.1): requests of 4,641, 6,141 and 8,141 bytes answer at once; `check_identifiers` (held with PDF, held and queued, not held, not an identifier, repeat); `export_bibtex` for three items; `citationKey` in `get_item_details`; `search_fulltext` with `maxMatchesPerItem: 60` showed all 48 matches and marked an item with no PDF as `no_full_text`; `pdf_queue_status` with no arguments is counts only; a 5,308-character note filed in a collection saved whole (then trashed); `capture_references` with held papers, a repeat and an unknown DOI. That run showed an unknown DOI came back as an error, not `not_found`: fixed, in `capture_reference` too. **Not tried live:** `capture_references` creating a new item (same code path as `capture_reference`), `export_bibtex` by collection or as BibLaTeX. **Still to do:** release v1.10.0
+- [x] Phase 7.8 — Tried in a running Zotero 10 on 2026-12-03 (build installed over v1.9.1): requests of 4,641, 6,141 and 8,141 bytes answer at once; `check_identifiers` (held with PDF, held and queued, not held, not an identifier, repeat); `export_bibtex` for three items; `citationKey` in `get_item_details`; `search_fulltext` with `maxMatchesPerItem: 60` showed all 48 matches and marked an item with no PDF as `no_full_text`; `pdf_queue_status` with no arguments is counts only; a 5,308-character note filed in a collection saved whole (then trashed); `capture_references` with held papers, a repeat and an unknown DOI. That run showed an unknown DOI came back as an error, not `not_found`: fixed, in `capture_reference` too. **Not tried live:** `capture_references` creating a new item (same code path as `capture_reference`), `export_bibtex` by collection or as BibLaTeX. Released as v1.10.0
 - Note for a later change: `export_bibtex` puts an item's tags in the entry's `keywords` field, as Zotero's export does. A draft's `references.bib` would carry them
 
 ## Detail Documents
@@ -86,6 +86,7 @@ Branch: `milestone/agent-batch-tools`. Plan: `.claude/plans/plan-lite-2026-12-03
 
 ## Changelog
 
+- 2026-12-03 — v1.10.0 released: M7 (`check_identifiers`, `capture_references`, `export_bibtex`, `add_note` into a collection, `search_fulltext` match options, shorter `pdf_queue_status`, the 4 to 8 KB request fix); `npm run check`: 231 tests
 - 2026-12-03 — v1.9.1 released: `POST /connector/pdfFile` for the card's first-page picture; `npm run check`: 207 tests
 - 2026-12-03 — v1.9.0 released: M5 (PDF queue, `capture_reference`) and M6 (card endpoints, with tag search and removal); `npm run check`: 199 tests
 - 2026-12-02 — `capture_reference` built (`npm run check`: 176 tests); queue now tries untried entries first; `request_pdf` and `capture_reference` added to the write rate limit
