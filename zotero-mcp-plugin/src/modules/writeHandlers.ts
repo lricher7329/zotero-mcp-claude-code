@@ -142,8 +142,17 @@ export async function handleAddNote(args: {
   itemKey?: string;
   content: string;
   tags?: string[];
+  collectionKey?: string;
 }): Promise<MutationResult> {
   assertScope("notes");
+  if (args.collectionKey && args.itemKey) {
+    throw new Error(
+      "Give itemKey or collectionKey, not both: a note attached to an item sits wherever that item is filed",
+    );
+  }
+  const collection = args.collectionKey
+    ? resolveCollection(args.collectionKey)
+    : null;
 
   if (!args.content || args.content.trim().length === 0) {
     throw new Error("Note content cannot be empty");
@@ -158,6 +167,7 @@ export async function handleAddNote(args: {
   }
 
   noteItem.setNote(args.content);
+  if (collection) noteItem.setCollections([collection.id]);
 
   if (args.tags && args.tags.length > 0) {
     for (const tag of args.tags) {
@@ -182,6 +192,7 @@ export async function handleAddNote(args: {
       noteKey: noteItem.key,
       noteID,
       parentItemKey: args.itemKey || null,
+      collectionKey: collection ? collection.key : null,
       contentLength: args.content.length,
       isStandalone: !args.itemKey,
       tags: args.tags || [],

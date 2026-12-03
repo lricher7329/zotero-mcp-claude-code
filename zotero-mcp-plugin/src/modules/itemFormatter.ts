@@ -457,6 +457,14 @@ export async function formatItem(
       if (ids.PMCID) formattedItem.PMCID = ids.PMCID;
       if (ids.citationKey) formattedItem.citationKey = ids.citationKey;
     }
+    // Zotero's own citationKey field (Better BibTeX fills it) wins over Extra
+    let nativeKey = "";
+    try {
+      nativeKey = String(item.getField("citationKey") || "").trim();
+    } catch {
+      // No such field in this Zotero version
+    }
+    if (nativeKey) formattedItem.citationKey = nativeKey;
   } catch (e) {
     ztoolkit.log(
       `[ItemFormatter] Error parsing extra identifiers: ${e}`,

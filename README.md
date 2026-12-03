@@ -4,7 +4,7 @@ A Zotero plugin that exposes your library to AI assistants via the [Model Contex
 
 [![GitHub](https://img.shields.io/badge/GitHub-zotero--mcp--claude--code-blue?logo=github)](https://github.com/lricher7329/zotero-mcp-claude-code)
 [![Zotero](https://img.shields.io/badge/Zotero-7--10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
-[![Version](https://img.shields.io/badge/Version-1.9.1-brightgreen)]()
+[![Version](https://img.shields.io/badge/Version-1.10.0-brightgreen)]()
 [![License](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue)](./LICENSE)
 
 > **Note:** This fork has been developed and tested with **Claude Code**, **Claude Desktop**, and **Codex** on **Zotero 7–10 for macOS** (latest macOS). The plugin manifest declares compatibility with Zotero 7, 8, 9, and 10. It uses standard MCP over Streamable HTTP, so it should work with any MCP-compatible client and platform, but other clients and operating systems have not been tested by this fork's author.
@@ -112,9 +112,9 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (Settin
 
 Use full paths: Claude Desktop launched from the Dock doesn't load your shell profile, so `npx` from nvm or other shell-managed installs isn't on its `PATH`. Point `command` at your `npx` (`which npx`) and include the directory containing `node` in `env.PATH`. With auth enabled, add `"--header", "Authorization: Bearer zmcp_<your-token>"` to `args`. Settings → Developer shows the server as **Running**; logs are in `~/Library/Logs/Claude/mcp-server-zotero-mcp.log`.
 
-## MCP tools (54 max total)
+## MCP tools (57 max total)
 
-### Read tools (28 — always available)
+### Read tools (30 — always available)
 
 | Tool | Description |
 |------|-------------|
@@ -129,14 +129,16 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `get_collection_details` | Get collection metadata |
 | `get_collection_items` | List items in a collection |
 | `get_subcollections` | List child collections |
-| `search_fulltext` | Full-text search across attachments with context snippets |
+| `search_fulltext` | Full-text search across attachments with context snippets; `maxMatchesPerItem` (default 10); with `itemKeys`, says whether each item had full text to search |
 | `get_tags` | List all tags with optional filtering |
 | `get_related_items` | Get items linked via Zotero's Related feature |
 | `generate_bibliography` | Generate formatted citations using Zotero's citation engine |
 | `search_by_identifier` | Find library items by DOI, ISBN, or PMID |
+| `check_identifiers` | For up to 200 DOIs, PMIDs or arXiv IDs, which papers are already in the library: one short row each |
+| `export_bibtex` | BibTeX or BibLaTeX for a list of items or a collection, with each item's citation key |
 | `get_library_stats` | Library summary: item counts by type, tag/collection/trash counts |
 | `list_items_missing_pdf` | Items with no PDF attached, with DOI and queue status; filter by collection, tag or date added |
-| `pdf_queue_status` | Progress of PDF requests: counts and per-item status with failure reasons |
+| `pdf_queue_status` | Progress of PDF requests: counts alone by default; per-item status with failure reasons when filtered or with `detail` |
 | `get_item_types` | List all valid Zotero item types with localized names |
 | `get_creator_types` | List valid creator types, optionally filtered by item type |
 | `get_item_type_fields` | List valid fields for a given item type |
@@ -147,13 +149,13 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `semantic_status` | Check semantic index status |
 | `fulltext_database` | Query the full-text content cache (list, search, get, stats) |
 
-### Write tools (26 — when enabled in preferences)
+### Write tools (27 — when enabled in preferences)
 
 | Tool | Description |
 |------|-------------|
 | `create_item` | Create a new library item with fields, creators, tags, collections |
 | `update_item` | Update fields and creators on an existing item |
-| `add_note` | Create a standalone or child note |
+| `add_note` | Create a standalone or child note; `collectionKey` files a standalone note in a collection |
 | `update_note` | Update an existing note's content and tags |
 | `trash_item` | Move an item to the trash |
 | `add_tags` | Add tags to an item |
@@ -172,6 +174,7 @@ Use full paths: Claude Desktop launched from the Dock doesn't load your shell pr
 | `import_attachment_url` | Import a file from a URL as an attachment |
 | `request_pdf` | Queue items for a full-text PDF; a companion browser extension fetches it through the library proxy |
 | `capture_reference` | Add a paper from its DOI, PMID, arXiv ID or ISBN using Zotero's own lookup, reuse it if already in the library, and queue its PDF |
+| `capture_references` | `capture_reference` for up to 25 identifiers in one call, with shared collection and tags; one row per identifier |
 | `batch_tag` | Tag multiple items at once (max 100) |
 | `batch_add_to_collection` | Add multiple items to a collection (max 100) |
 | `batch_remove_from_collection` | Remove multiple items from a collection (max 100) |
@@ -236,7 +239,7 @@ These run regardless of auth state:
 | `mcp.write.metadata` | `create_item`, `update_item`, `add_related_item`, `remove_related_item` |
 | `mcp.write.delete` ⚠ | `trash_item`, `restore_from_trash`, `delete_collection` |
 | `mcp.write.bulk` ⚠ | (combined with another scope on bulk operations — see below) |
-| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk), `request_pdf`, `capture_reference` (also needs `metadata`) |
+| `mcp.write.import` ⚠ | `import_attachment_url` (SSRF risk), `request_pdf`, `capture_reference` and `capture_references` (both also need `metadata`) |
 
 Scopes marked ⚠ are destructive and default to off. Multi-scope tools require **all** listed scopes:
 
@@ -335,6 +338,7 @@ This fork ([lricher7329/zotero-mcp-claude-code](https://github.com/lricher7329/z
 - **Security hardening (v1.8.0)** -- Per-install bearer token auth; Origin/Content-Type CSRF protection; per-scope write opt-ins (destructive ops default off); global + per-IP + per-session rate limits; SSRF guard with IPv6-mapped-IPv4 and decimal/octal IPv4 detection; itemKey/collectionKey format validation; session ID hardening with LRU cap; body-read deadline; sanitized error messages
 - **MCP/JSON-RPC compliance fixes (v1.8.0)** -- Tool execution failures returned as `result.isError` (LLM can recover) rather than `-32603`; argument validation maps to `-32602`; parse-error `id: null` per spec; `notifications/initialized` correct; empty batch returns `-32600`; dropped false `tools.listChanged` advertisement
 - **`get_item_details` mode=complete** -- Now enumerates all item-type fields via `Zotero.ItemFields.getItemTypeFields`, including `extra` (PMID/PMCID/citation key per Zotero convention), `collections` membership, `dateAdded`/`dateModified`/`accessDate`. Critical for downstream identifier extraction.
+- **List tools for agents, and a request-size fix (v1.10.0)** -- `check_identifiers` and `capture_references` take a list of identifiers, so marking search results as held and capturing the chosen papers is one call each, not one per paper. `export_bibtex` writes a bibliography with citation keys, and `citationKey` is read from Zotero's own field. Fixed: any request of about 4 to 8 KB stalled for 10 seconds and failed with "Parse error" (seen as `add_note` failing on a long note). `pdf_queue_status` now answers with counts alone unless asked for entries.
 - **PDFs through the browser, and one-call capture (v1.9.0)** -- A PDF queue (`request_pdf`, `pdf_queue_status`, `list_items_missing_pdf`) that a companion browser extension works through, downloading each paper's PDF with the browser's own library-proxy sign-in; `capture_reference` adds a paper from a DOI, PMID, arXiv ID or ISBN using Zotero's own lookup and queues its PDF; endpoints on Zotero's connector port for the extension's on-page card (library status, open in Zotero, collections and tags, tag search, and from v1.9.1 the PDF for the card's first-page picture). Relicensed to AGPL-3.0-or-later
 - **Per-session rate limits on loopback (v1.8.10)** -- Every local client shared one `127.0.0.1` bucket, so parallel Claude Code subagents could exhaust it and reconnects failed with "Rate limit exceeded". Loopback traffic is now limited per active session, reconnect handshakes draw on a small reserve, and the global cap burst rose from 120 to 240
 - **Zotero 10 native features (v1.8.9)** -- MCP edits (metadata, notes, tags, collections, related items, restore) can be undone in Zotero with Cmd/Ctrl+Z, one undo step per call or batch; full text reads Zotero's cached index again (Zotero 10 removed the old API, so PDF text timed out) and `search_fulltext` uses Zotero's search index; `get_content` on long papers drops from minutes to about a second; `search_library` accepts structured condition groups and `resultLevel`

@@ -335,8 +335,13 @@ export class FulltextService {
         itemKeys = null,
         contextLength = 200,
         maxResults = 50,
+        maxMatchesPerItem = 10,
         caseSensitive = false,
       } = options;
+      // With named items, say for each one whether there was text to search:
+      // "no match" and "nothing to search" otherwise look the same
+      const searched: Record<string, any>[] = [];
+      const reportSearched = !!(itemKeys && Array.isArray(itemKeys));
 
       ztoolkit.log(`[FulltextService] Searching fulltext for: "${query}"`);
 
@@ -350,12 +355,14 @@ export class FulltextService {
       let itemsToSearch;
       if (itemKeys && Array.isArray(itemKeys)) {
         itemsToSearch = itemKeys
-          .map((key) =>
-            Zotero.Items.getByLibraryAndKey(
+          .map((key) => {
+            const found = Zotero.Items.getByLibraryAndKey(
               Zotero.Libraries.userLibraryID,
               key,
-            ),
-          )
+            );
+            if (!found) searched.push({ itemKey: key, text: "item_not_found" });
+            return found;
+          })
           .filter((item) => item);
       } else {
         itemsToSearch = await this.findCandidateItems(query);
@@ -412,13 +419,27 @@ export class FulltextService {
             }
           }
 
+          if (reportSearched) {
+            const attachmentChars = fulltext.fulltext.attachments.reduce(
+              (sum: number, att: any) => sum + (att.content?.length || 0),
+              0,
+            );
+            searched.push({
+              itemKey: item.key,
+              text: attachmentChars > 0 ? "full_text" : "no_full_text",
+              fullTextChars: attachmentChars,
+              matches: matches.length,
+            });
+          }
+
           if (matches.length > 0) {
             results.push({
               itemKey: item.key,
               title: item.getDisplayTitle(),
               itemType: item.itemType,
               totalMatches: matches.length,
-              matches: matches.slice(0, 10), // Limit matches per item
+              matches: matches.slice(0, maxMatchesPerItem),
+              matchesShown: Math.min(matches.length, maxMatchesPerItem),
               relevanceScore: matches.length,
             });
           }
@@ -437,6 +458,7 @@ export class FulltextService {
         query,
         totalResults: results.length,
         results: results.slice(0, maxResults),
+        ...(reportSearched ? { searched } : {}),
         searchOptions: options,
         searchedAt: new Date().toISOString(),
       };
