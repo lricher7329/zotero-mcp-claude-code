@@ -9,10 +9,10 @@
 - **Tier:** C — Direct (solo tooling; remote CI is the tag-triggered release workflow only)
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
-- **Released:** v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
-- **Active milestone:** M6 — endpoints for the connector's on-page card (built; card seen working in Chrome 2026-12-02). M5 — PDF queue has only its release left
-- **Branch:** `milestone/page-panel`
-- **Next step:** try the card's collection and tag picker and the direct Open PDF in Chrome, then release M5 and M6 together
+- **Released:** v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
+- **Active milestone:** none. M5 and M6 shipped in v1.9.0
+- **Branch:** `main`
+- **Next step:** none scheduled. Candidates: an endpoint to hand the connector a PDF for a first-page thumbnail; items in `IDEAS.md`
 - **Updated:** 2026-12-02
 
 ## Milestones
@@ -43,16 +43,16 @@ Branch: `main` (worked in `claude/plugin-version-check-6fff38` worktree) · Merg
 ### M4 — Write operations via Zotero web API  `[ ] deferred`
 - Deferred 2026-10-05: only pays off for writes while Zotero is closed, unsynced group libraries, or remote machines — none needed now. Zotero 10's local API writes (port 23119) don't cover those cases either (Zotero must run; loopback only)
 
-### M5 — PDF queue  `[ ] in progress`
+### M5 — PDF queue  `[x] complete`
 Branch: `milestone/pdf-queue`. Plan: `.claude/plans/plan-lite-2026-12-02.md` (Milestone B). Companion: the connector fork `lricher7329/zotero-connectors`, branch `milestone/pdf-queue`, which fetches queued PDFs through the library proxy.
 - [x] Phase 5.1 — Queue core (`pdfQueue.ts`): persisted to `zotero-mcp-pdf-queue.json` in the data directory; 3 attempts, 10-minute claim timeout, 14-day retention, 500 pending cap
 - [x] Phase 5.2 — Connector endpoints on Zotero's port 23119 (`pdfQueueEndpoints.ts`): `/connector/pdfQueue/next`, `/attach`, `/fail`; attach only for a claimed entry, and the saved file must start with `%PDF-`
 - [x] Phase 5.3 — MCP tools: `list_items_missing_pdf`, `pdf_queue_status` (read), `request_pdf` (write scope `import`); unit tests in `test/pdfQueue.test.ts`
 - [x] Phase 5.4 — Manual check in a running Zotero (2026-12-02, connector fork at `90dd277`): `request_pdf` for two items, both attached with Chrome open — one open-access paper fetched straight from the publisher (`UUS5T2Z6`), one paywalled Elsevier paper fetched from ScienceDirect through the library proxy (`BWZS376J`). Not run: a third item, and a request made with Chrome closed
 - [x] Phase 5.5 — `capture_reference` tool (`captureReference.ts`, scopes `metadata` + `import`): DOI, PMID, arXiv ID or ISBN → existing item reused, else Zotero's own lookup → PDF queued. Tried in a running Zotero 2026-12-02 (`HC7RFBX8` created by DOI and its PDF fetched; a PMID duplicate found and fixed). Merged 2026-12-02
-- [ ] Phase 5.6 — Release
+- [x] Phase 5.6 — Release: v1.9.0 (2026-12-03)
 
-### M6 — Endpoints for the connector's on-page card  `[ ] in progress`
+### M6 — Endpoints for the connector's on-page card  `[x] complete`
 Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` (Milestone F). Companion: connector fork branch `feature/page-panel`, which draws the card. All on Zotero's own connector port (23119).
 
 - [x] `POST /connector/libraryStatus` — is this exact DOI or PMID in the library, with its PDF and queue state (`libraryStatusEndpoint.ts`, lookup shared with `capture_reference` in `libraryLookup.ts`). Seen working in Chrome 2026-12-02
@@ -60,7 +60,8 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 - [x] `POST /connector/openItem` — open a PDF in the reader or select an item. Unit tests only
 - [x] `POST /connector/itemFiling` — read and change an item's collections and tags (`itemFilingEndpoint.ts`, scopes `collections` and `tags`). Unit tests only
 - [x] `POST /connector/tagSearch` — the library's tags matching typed text, for the card's tag box (`itemFilingEndpoint.ts`, read-only). Unit tests only
-- [ ] Try the last three from the card in Chrome, then release
+- [x] Tried from the card in Chrome by the owner (2026-12-03: filing, tag search and removal, open PDF); released in v1.9.0
+- [x] `itemFiling` accepts `removeTags` and lists only hand-added tags
 
 ## Detail Documents
 
@@ -71,6 +72,7 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 
 ## Changelog
 
+- 2026-12-03 — v1.9.0 released: M5 (PDF queue, `capture_reference`) and M6 (card endpoints, with tag search and removal); `npm run check`: 199 tests
 - 2026-12-02 — `capture_reference` built (`npm run check`: 176 tests); queue now tries untried entries first; `request_pdf` and `capture_reference` added to the write rate limit
 - 2026-12-02 — M5 Phase 5.4 passed for two papers after a series of connector fixes found in live testing (alarm listener, EZproxy `url=` encoding, forwarding addresses, ScienceDirect route, tab download); no plugin code changed
 - 2026-12-02 — Relicensed to AGPL-3.0-or-later (upstream MIT portions keep their notice in `LICENSE-MIT`). M5 started: PDF queue core, connector endpoints and three MCP tools built; `npm run check` passes; not yet run inside Zotero
