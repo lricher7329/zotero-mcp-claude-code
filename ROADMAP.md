@@ -59,6 +59,7 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 - [x] `POST /connector/pdfQueue/request` — queue one item's PDF, same checks and scope as `request_pdf`. Unit tests only
 - [x] `POST /connector/openItem` — open a PDF in the reader or select an item. Unit tests only
 - [x] `POST /connector/itemFiling` — read and change an item's collections and tags (`itemFilingEndpoint.ts`, scopes `collections` and `tags`). Unit tests only
+- [x] `POST /connector/tagSearch` — the library's tags matching typed text, for the card's tag box (`itemFilingEndpoint.ts`, read-only). Unit tests only
 - [ ] Try the last three from the card in Chrome, then release
 
 ## Detail Documents

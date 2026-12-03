@@ -120,6 +120,16 @@ describe("library status endpoints", function () {
         getByLibraryAndKey: (_lib: number, key: string) =>
           collections.find((c) => c.key === key) || false,
       },
+      Tags: {
+        getAll: async () => [
+          { tag: "Migraine", type: 0 },
+          { tag: "migraine", type: 1 },
+          { tag: "Chronic migraine", type: 0 },
+          { tag: "Migraine", type: 1 },
+          { tag: "Autonomic", type: 0 },
+          { tag: "mig-trial", type: 0 },
+        ],
+      },
       Reader: {
         open: async (id: string) => {
           opened.push(`reader:${id}`);
@@ -347,6 +357,30 @@ describe("library status endpoints", function () {
     it("refuses a bad or unknown item", async function () {
       expect((await call(filing, {})).code).to.equal(400);
       expect((await call(filing, { itemKey: "ZZZZZZZZ" })).code).to.equal(404);
+    });
+  });
+
+  describe("tagSearch", function () {
+    let search: (requestData: any) => Promise<any>;
+
+    before(function () {
+      search = require("../src/modules/itemFilingEndpoint").handleTagSearch;
+    });
+
+    it("puts names that start with the text before names that contain it", async function () {
+      const { code, body } = await call(search, { query: " MIG" });
+      expect(code).to.equal(200);
+      expect(body.tags).to.deep.equal([
+        "mig-trial",
+        "migraine",
+        "Migraine",
+        "Chronic migraine",
+      ]);
+    });
+
+    it("returns nothing for an empty or missing query", async function () {
+      expect((await call(search, { query: "  " })).body.tags).to.deep.equal([]);
+      expect((await call(search, {})).body.tags).to.deep.equal([]);
     });
   });
 
