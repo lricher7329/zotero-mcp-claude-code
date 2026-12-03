@@ -14,6 +14,10 @@ import {
   unregisterLibraryStatusEndpoints,
 } from "./modules/libraryStatusEndpoint";
 import {
+  registerPdfFileEndpoint,
+  unregisterPdfFileEndpoint,
+} from "./modules/pdfFileEndpoint";
+import {
   registerItemFilingEndpoint,
   unregisterItemFilingEndpoint,
 } from "./modules/itemFilingEndpoint";
@@ -593,6 +597,7 @@ async function onStartup() {
       registerPdfQueueEndpoints();
       registerLibraryStatusEndpoints();
       registerItemFilingEndpoint();
+      registerPdfFileEndpoint();
       ztoolkit.log(
         `===MCP=== [hooks.ts] HTTP server start initiated on port ${port}`,
       );
@@ -727,6 +732,7 @@ function onShutdown(): void {
     unregisterPdfQueueEndpoints();
     unregisterLibraryStatusEndpoints();
     unregisterItemFilingEndpoint();
+    unregisterPdfFileEndpoint();
   } catch (error) {
     ztoolkit.log(`[MCP Plugin] Error removing PDF queue endpoints: ${error}`);
   }

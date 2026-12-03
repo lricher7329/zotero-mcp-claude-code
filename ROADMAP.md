@@ -9,7 +9,7 @@
 - **Tier:** C — Direct (solo tooling; remote CI is the tag-triggered release workflow only)
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
-- **Released:** v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
+- **Released:** v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
 - **Active milestone:** none. M5 and M6 shipped in v1.9.0
 - **Branch:** `main`
 - **Next step:** none scheduled. Candidates: an endpoint to hand the connector a PDF for a first-page thumbnail; items in `IDEAS.md`
@@ -62,6 +62,7 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 - [x] `POST /connector/tagSearch` — the library's tags matching typed text, for the card's tag box (`itemFilingEndpoint.ts`, read-only). Unit tests only
 - [x] Tried from the card in Chrome by the owner (2026-12-03: filing, tag search and removal, open PDF); released in v1.9.0
 - [x] `itemFiling` accepts `removeTags` and lists only hand-added tags
+- [x] `POST /connector/pdfFile` — one library PDF's bytes (base64, up to 20 MB) for the card's first-page picture (`pdfFileEndpoint.ts`, read-only). Unit tests only; released in v1.9.1
 
 ## Detail Documents
 
@@ -72,6 +73,7 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 
 ## Changelog
 
+- 2026-12-03 — v1.9.1 released: `POST /connector/pdfFile` for the card's first-page picture; `npm run check`: 207 tests
 - 2026-12-03 — v1.9.0 released: M5 (PDF queue, `capture_reference`) and M6 (card endpoints, with tag search and removal); `npm run check`: 199 tests
 - 2026-12-02 — `capture_reference` built (`npm run check`: 176 tests); queue now tries untried entries first; `request_pdf` and `capture_reference` added to the write rate limit
 - 2026-12-02 — M5 Phase 5.4 passed for two papers after a series of connector fixes found in live testing (alarm listener, EZproxy `url=` encoding, forwarding addresses, ScienceDirect route, tab download); no plugin code changed
