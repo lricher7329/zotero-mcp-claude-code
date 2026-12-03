@@ -218,6 +218,8 @@ describe("library status endpoints", function () {
         hasPDF: true,
         pdfKey: "PDFKEY01",
         queueStatus: null,
+        queuePosition: null,
+        queueWaiting: null,
         lastError: null,
       });
     });
@@ -257,6 +259,9 @@ describe("library status endpoints", function () {
       await call(request, { itemKey: "NOPDF001" });
       let { body } = await call(status, { doi: "10.1000/no-pdf" });
       expect(body.queueStatus).to.equal("queued");
+      // Asked for from the browser card, so it is first in line
+      expect(body.queuePosition).to.equal(1);
+      expect(body.queueWaiting).to.equal(1);
 
       const queue = require("../src/modules/pdfQueue").getPdfQueue();
       await queue.claimNext();

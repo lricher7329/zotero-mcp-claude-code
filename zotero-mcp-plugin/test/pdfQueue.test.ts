@@ -70,6 +70,50 @@ describe("PDF queue", function () {
       expect(await queue.claimNext()).to.equal(null);
     });
 
+    it("fetches a person's request before the ones agents made earlier", async function () {
+      const { queue, advance } = makeQueue();
+      await queue.enqueue(candidate("AAAAAAAA"));
+      advance(1000);
+      await queue.enqueue(candidate("BBBBBBBB"));
+      advance(1000);
+      await queue.enqueue(candidate("CCCCCCCC"), { priority: true });
+      expect(await queue.position("CCCCCCCC")).to.deep.equal({
+        position: 1,
+        waiting: 3,
+      });
+      expect(await queue.position("BBBBBBBB")).to.deep.equal({
+        position: 3,
+        waiting: 3,
+      });
+      expect((await queue.claimNext())?.itemKey).to.equal("CCCCCCCC");
+      expect(await queue.position("CCCCCCCC")).to.equal(null);
+      expect((await queue.claimNext())?.itemKey).to.equal("AAAAAAAA");
+    });
+
+    it("moves a waiting item up when a person asks for it", async function () {
+      const { queue, advance } = makeQueue();
+      await queue.enqueue(candidate("AAAAAAAA"));
+      advance(1000);
+      await queue.enqueue(candidate("BBBBBBBB"));
+      expect(
+        await queue.enqueue(candidate("BBBBBBBB"), { priority: true }),
+      ).to.equal("already_queued");
+      expect((await queue.position("BBBBBBBB"))?.position).to.equal(1);
+      // Asking again without it doesn't send the item back
+      await queue.enqueue(candidate("BBBBBBBB"));
+      expect((await queue.claimNext())?.itemKey).to.equal("BBBBBBBB");
+    });
+
+    it("reads a queue file written before priority existed", async function () {
+      const { queue, advance } = makeQueue();
+      await queue.enqueue(candidate("AAAAAAAA"));
+      advance(1000);
+      await queue.enqueue(candidate("BBBBBBBB"));
+      const [first] = await queue.list({ itemKeys: ["AAAAAAAA"] });
+      expect(first.priority).to.equal(false);
+      expect((await queue.claimNext())?.itemKey).to.equal("AAAAAAAA");
+    });
+
     it("tries an untried entry before retrying one that failed", async function () {
       const { queue, advance } = makeQueue();
       await queue.enqueue(candidate("AAAAAAAA"));
@@ -367,6 +411,17 @@ describe("PDF queue", function () {
     it("reports a repeat request as already queued", async function () {
       const result = await handleRequestPdf({ itemKeys: ["WITHDOI1"] });
       expect(result.results[0].outcome).to.equal("already_queued");
+    });
+
+    it("gives priority only when the caller is the browser card", async function () {
+      const entry = () =>
+        queueFile.entries.find((e: any) => e.itemKey === "WITHDOI1");
+      expect(entry().priority).to.equal(false);
+      // What an agent sends in the tool's arguments is ignored
+      await handleRequestPdf({ itemKeys: ["WITHDOI1"], priority: true });
+      expect(entry().priority).to.equal(false);
+      await handleRequestPdf({ itemKeys: ["WITHDOI1"] }, { priority: true });
+      expect(entry().priority).to.equal(true);
     });
 
     it("rejects an empty request and an oversized batch", async function () {

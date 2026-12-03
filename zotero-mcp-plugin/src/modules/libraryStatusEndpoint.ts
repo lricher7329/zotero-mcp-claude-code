@@ -4,9 +4,11 @@
  *
  *   POST /connector/libraryStatus     { doi?, pmid? }
  *     -> { inLibrary: false }
- *     -> { inLibrary: true, itemKey, title, hasPDF, pdfKey, queueStatus, lastError }
+ *     -> { inLibrary: true, itemKey, title, hasPDF, pdfKey, queueStatus, lastError,
+ *          queuePosition, queueWaiting }   (the last two only while queued)
  *   POST /connector/pdfQueue/request  { itemKey }
- *     -> { outcome, reason? }   (the same checks as the request_pdf tool)
+ *     -> { outcome, reason? }   (the same checks as the request_pdf tool; a
+ *                                request made here goes to the front of the queue)
  *   POST /connector/openItem          { itemKey, what: "pdf" | "item" }
  *     -> { opened }   (opens a PDF in the reader, or selects an item, and
  *                      brings Zotero to the front)
@@ -51,6 +53,10 @@ export async function handleLibraryStatus(requestData: any): Promise<any> {
   const [entry] = await getPdfQueue().list({ itemKeys: [item.key] });
   // A finished or failed entry says nothing once the item has its PDF
   const live = entry && !hasPDF;
+  const place =
+    live && entry.status === "queued"
+      ? await getPdfQueue().position(item.key)
+      : null;
   return json(200, {
     inLibrary: true,
     itemKey: item.key,
@@ -59,6 +65,8 @@ export async function handleLibraryStatus(requestData: any): Promise<any> {
     pdfKey: hasPDF ? itemPDFKey(item) : null,
     queueStatus: live ? entry.status : null,
     lastError: live ? entry.lastError : null,
+    queuePosition: place ? place.position : null,
+    queueWaiting: place ? place.waiting : null,
   });
 }
 
@@ -68,7 +76,11 @@ export async function handleQueueRequest(requestData: any): Promise<any> {
     return json(400, { error: "ITEM_KEY_REQUIRED" });
   }
   try {
-    const { results } = await handleRequestPdf({ itemKeys: [itemKey] });
+    // This endpoint is the browser card's Get PDF button: a person asked
+    const { results } = await handleRequestPdf(
+      { itemKeys: [itemKey] },
+      { priority: true },
+    );
     const { outcome, reason } = results[0];
     return json(200, { outcome, reason: reason || null });
   } catch (e: any) {

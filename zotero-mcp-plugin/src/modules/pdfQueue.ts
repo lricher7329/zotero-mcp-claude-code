@@ -23,6 +23,21 @@ export interface PdfQueueEntry {
   lastError: string | null;
   requestedAt: string;
   updatedAt: string;
+  /** Asked for by a person from the browser: fetched before agent requests. */
+  priority?: boolean;
+}
+
+/**
+ * The order entries are fetched in: a person's requests first, then fewer
+ * attempts, then the oldest, so one item that keeps failing doesn't hold up
+ * items that haven't been tried yet.
+ */
+function fetchOrder(a: PdfQueueEntry, b: PdfQueueEntry): number {
+  return (
+    Number(!!b.priority) - Number(!!a.priority) ||
+    a.attempts - b.attempts ||
+    a.requestedAt.localeCompare(b.requestedAt)
+  );
 }
 
 export interface PdfQueueCandidate {
@@ -106,15 +121,22 @@ export class PdfQueue {
 
   /**
    * Add an item. An item already waiting is left alone; one that finished
-   * or failed earlier is queued again with a fresh attempt count.
+   * or failed earlier is queued again with a fresh attempt count. With
+   * `priority` the item goes ahead of the ones without it, and an item
+   * already waiting is moved up.
    */
-  async enqueue(candidate: PdfQueueCandidate): Promise<EnqueueOutcome> {
+  async enqueue(
+    candidate: PdfQueueCandidate,
+    options: { priority?: boolean } = {},
+  ): Promise<EnqueueOutcome> {
+    const priority = options.priority === true;
     const entries = this.tidy(await this.all());
     const existing = entries.find((e) => e.itemKey === candidate.itemKey);
     if (
       existing &&
       (existing.status === "queued" || existing.status === "fetching")
     ) {
+      if (priority) existing.priority = true;
       await this.commit(entries);
       return "already_queued";
     }
@@ -132,6 +154,7 @@ export class PdfQueue {
         lastError: null,
         requestedAt: stamp,
         updatedAt: stamp,
+        priority,
       });
       await this.commit(entries);
       return "requeued";
@@ -143,24 +166,20 @@ export class PdfQueue {
       lastError: null,
       requestedAt: stamp,
       updatedAt: stamp,
+      priority,
     });
     await this.commit(entries);
     return "queued";
   }
 
   /**
-   * Claim a waiting entry for a connector, or null if none. Entries with
-   * fewer attempts go first, then the oldest, so one item that keeps
-   * failing doesn't hold up items that haven't been tried yet.
+   * Claim a waiting entry for a connector, or null if none, in fetchOrder.
    */
   async claimNext(): Promise<PdfQueueEntry | null> {
     const entries = this.tidy(await this.all());
     const next = entries
       .filter((e) => e.status === "queued")
-      .sort(
-        (a, b) =>
-          a.attempts - b.attempts || a.requestedAt.localeCompare(b.requestedAt),
-      )[0];
+      .sort(fetchOrder)[0];
     if (next) {
       next.status = "fetching";
       next.attempts += 1;
@@ -168,6 +187,20 @@ export class PdfQueue {
     }
     await this.commit(entries);
     return next ? { ...next } : null;
+  }
+
+  /**
+   * Where a waiting item stands: 1 is next. Null if it isn't waiting.
+   * `waiting` is how many items are waiting in all.
+   */
+  async position(
+    itemKey: string,
+  ): Promise<{ position: number; waiting: number } | null> {
+    const waiting = (await this.all())
+      .filter((e) => e.status === "queued")
+      .sort(fetchOrder);
+    const index = waiting.findIndex((e) => e.itemKey === itemKey);
+    return index < 0 ? null : { position: index + 1, waiting: waiting.length };
   }
 
   /** The entry a connector is allowed to report on, or null. */
