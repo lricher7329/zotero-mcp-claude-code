@@ -3,12 +3,19 @@
  *
  *   POST /connector/itemFiling  { itemKey }
  *     -> { itemKey, collections: [{ key, name, level, member }], tags, canFile, canTag }
- *   POST /connector/itemFiling  { itemKey, collections?: [keys], addTags?: [names] }
+ *        (tags: the ones added by hand, not the automatic keywords)
+ *   POST /connector/itemFiling  { itemKey, collections?: [keys], addTags?: [names], removeTags?: [names] }
  *     -> the same, after the change
  *
  * `collections` is the full set the item should be in afterwards. Changing
  * collections needs the `collections` write scope and adding tags the `tags`
  * scope, as the matching MCP tools do. Reading needs neither.
+ *
+ *   POST /connector/tagSearch  { query }
+ *     -> { tags: [names] }
+ *
+ * The library's tags that match what was typed, for the card's tag box:
+ * names starting with the text first, then names containing it.
  */
 
 import { isScopeEnabled } from "./writeHandlers";
@@ -20,6 +27,8 @@ const PATH = "/connector/itemFiling";
 const ZOTERO_KEY_RE = /^[A-Z0-9]{8}$/;
 const MAX_TAGS = 20;
 const MAX_TAG_LENGTH = 200;
+const TAG_SEARCH_PATH = "/connector/tagSearch";
+const MAX_TAG_MATCHES = 8;
 
 const json = (status: number, body: Record<string, any>) => [
   status,
@@ -68,7 +77,11 @@ function describe(item: any): Record<string, any> {
   return {
     itemKey: item.key,
     collections: collectionRows(new Set(item.getCollections())),
-    tags: (item.getTags() || []).map((t: any) => String(t.tag)),
+    // Only the tags someone added. Automatic ones (type 1: the publisher's or
+    // PubMed's keywords, saved with the item) would crowd the card.
+    tags: (item.getTags() || [])
+      .filter((t: any) => t.type !== 1)
+      .map((t: any) => String(t.tag)),
     canFile: isScopeEnabled("collections"),
     canTag: isScopeEnabled("tags"),
   };
@@ -117,17 +130,60 @@ export async function handleItemFiling(requestData: any): Promise<any> {
       changed = true;
     }
   }
+  if (Array.isArray(data.removeTags)) {
+    const tags = data.removeTags
+      .filter((t: unknown) => typeof t === "string" && t)
+      .slice(0, MAX_TAGS);
+    if (tags.length) {
+      if (!isScopeEnabled("tags")) {
+        return json(403, { error: "SCOPE_DISABLED", scope: "tags" });
+      }
+      for (const tag of tags) {
+        if (item.removeTag(tag)) changed = true;
+      }
+    }
+  }
   if (changed) await item.saveTx();
   return json(200, describe(item));
+}
+
+export async function handleTagSearch(requestData: any): Promise<any> {
+  const raw = requestData?.data?.query;
+  const query = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!query || query.length > MAX_TAG_LENGTH) return json(200, { tags: [] });
+  const all: any[] =
+    (await Zotero.Tags.getAll(Zotero.Libraries.userLibraryID)) || [];
+  // The same name can be there twice, once typed and once automatic
+  const names = [...new Set(all.map((t) => String(t.tag)))];
+  const starts: string[] = [];
+  const contains: string[] = [];
+  for (const name of names) {
+    const at = name.toLowerCase().indexOf(query);
+    if (at === 0) starts.push(name);
+    else if (at > 0) contains.push(name);
+  }
+  const byName = (a: string, b: string) => a.localeCompare(b);
+  return json(200, {
+    tags: [...starts.sort(byName), ...contains.sort(byName)].slice(
+      0,
+      MAX_TAG_MATCHES,
+    ),
+  });
 }
 
 export function registerItemFilingEndpoint(): void {
   Zotero.Server.Endpoints[PATH] = makeEndpoint(handleItemFiling, [
     "application/json",
   ]);
+  Zotero.Server.Endpoints[TAG_SEARCH_PATH] = makeEndpoint(handleTagSearch, [
+    "application/json",
+  ]);
 }
 
 export function unregisterItemFilingEndpoint(): void {
   const endpoints = Zotero.Server?.Endpoints;
-  if (endpoints) delete endpoints[PATH];
+  if (endpoints) {
+    delete endpoints[PATH];
+    delete endpoints[TAG_SEARCH_PATH];
+  }
 }

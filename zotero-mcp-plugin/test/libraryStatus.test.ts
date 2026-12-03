@@ -49,7 +49,15 @@ describe("library status endpoints", function () {
       setCollections: (ids: number[]) => {
         item._collections = ids;
       },
-      getTags: () => item._tags.map((tag: string) => ({ tag })),
+      getTags: () => [
+        ...item._tags.map((tag: string) => ({ tag })),
+        ...(item._autoTags || []).map((tag: string) => ({ tag, type: 1 })),
+      ],
+      removeTag: (tag: string) => {
+        const had = item._tags.includes(tag);
+        item._tags = item._tags.filter((t: string) => t !== tag);
+        return had;
+      },
       addTag: (tag: string) => {
         if (!item._tags.includes(tag)) item._tags.push(tag);
       },
@@ -119,6 +127,16 @@ describe("library status endpoints", function () {
         getByLibrary: () => collections,
         getByLibraryAndKey: (_lib: number, key: string) =>
           collections.find((c) => c.key === key) || false,
+      },
+      Tags: {
+        getAll: async () => [
+          { tag: "Migraine", type: 0 },
+          { tag: "migraine", type: 1 },
+          { tag: "Chronic migraine", type: 0 },
+          { tag: "Migraine", type: 1 },
+          { tag: "Autonomic", type: 0 },
+          { tag: "mig-trial", type: 0 },
+        ],
       },
       Reader: {
         open: async (id: string) => {
@@ -285,6 +303,8 @@ describe("library status endpoints", function () {
     it("lists the collections as a tree with the item's own ticked", async function () {
       items[1]._collections = [3];
       items[1]._tags = ["autonomic"];
+      // Keywords that came with the record are left out
+      items[1]._autoTags = ["Humans", "Adult"];
       const { code, body } = await call(filing, { itemKey: "NOPDF001" });
       expect(code).to.equal(200);
       expect(body).to.deep.equal({
@@ -328,6 +348,24 @@ describe("library status endpoints", function () {
       expect(items[1]._saves).to.equal(0);
     });
 
+    it("removes a tag, and saves nothing when the item never had it", async function () {
+      items[1]._tags = ["autonomic", "rct"];
+      let res = await call(filing, {
+        itemKey: "NOPDF001",
+        removeTags: ["rct"],
+      });
+      expect(res.body.tags).to.deep.equal(["autonomic"]);
+      expect(items[1]._saves).to.equal(1);
+      res = await call(filing, { itemKey: "NOPDF001", removeTags: ["nope"] });
+      expect(items[1]._saves).to.equal(1);
+      scopes = { collections: true };
+      res = await call(filing, {
+        itemKey: "NOPDF001",
+        removeTags: ["autonomic"],
+      });
+      expect(res.code).to.equal(403);
+    });
+
     it("honours the collections and tags scopes, and still reads without them", async function () {
       scopes = {};
       let res = await call(filing, {
@@ -347,6 +385,30 @@ describe("library status endpoints", function () {
     it("refuses a bad or unknown item", async function () {
       expect((await call(filing, {})).code).to.equal(400);
       expect((await call(filing, { itemKey: "ZZZZZZZZ" })).code).to.equal(404);
+    });
+  });
+
+  describe("tagSearch", function () {
+    let search: (requestData: any) => Promise<any>;
+
+    before(function () {
+      search = require("../src/modules/itemFilingEndpoint").handleTagSearch;
+    });
+
+    it("puts names that start with the text before names that contain it", async function () {
+      const { code, body } = await call(search, { query: " MIG" });
+      expect(code).to.equal(200);
+      expect(body.tags).to.deep.equal([
+        "mig-trial",
+        "migraine",
+        "Migraine",
+        "Chronic migraine",
+      ]);
+    });
+
+    it("returns nothing for an empty or missing query", async function () {
+      expect((await call(search, { query: "  " })).body.tags).to.deep.equal([]);
+      expect((await call(search, {})).body.tags).to.deep.equal([]);
     });
   });
 
