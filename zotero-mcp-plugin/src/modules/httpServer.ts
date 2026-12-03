@@ -7,6 +7,7 @@ import {
   isLightweightProtocolRequest,
   resolveRateLimitKey,
 } from "./rateLimiting";
+import { RequestAssembler } from "./requestReader";
 
 declare let ztoolkit: ZToolkit;
 
@@ -70,6 +71,7 @@ const WRITE_TOOL_NAMES = new Set([
   "import_attachment_url",
   "request_pdf",
   "capture_reference",
+  "capture_references",
 ]);
 
 export class HttpServer {
@@ -564,26 +566,6 @@ export class HttpServer {
     return getAvailable();
   }
 
-  private readStreamChunk(
-    converterStream: any,
-    sin: any,
-    bytesToRead: number,
-  ): { chunk: string; bytes: number } {
-    try {
-      const str: { value?: string } = {};
-      const bytesRead = converterStream.readString(bytesToRead, str);
-      const chunk = str.value || "";
-      return { chunk, bytes: chunk ? getByteLength(chunk) : bytesRead };
-    } catch (converterError) {
-      ztoolkit.log(
-        `[HttpServer] Converter failed, using fallback: ${converterError}`,
-        "error",
-      );
-      const chunk = sin.read(bytesToRead);
-      return { chunk, bytes: getByteLength(chunk) };
-    }
-  }
-
   private requestBodyContainsWriteTool(requestBody: string): boolean {
     if (!requestBody.trim()) return false;
     try {
@@ -616,31 +598,24 @@ export class HttpServer {
         input = transport.openInputStream(0, 0, 0);
         output = transport.openOutputStream(0, 0, 0);
 
-        const converterStream = Cc[
-          "@mozilla.org/intl/converter-input-stream;1"
-        ].createInstance(Ci.nsIConverterInputStream);
-        converterStream.init(input, "UTF-8", 0, 0);
-
-        sin = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(
-          Ci.nsIScriptableInputStream,
+        // Read raw bytes and decode once the request is complete. A character
+        // converter stream buffers bytes of its own, which made the socket
+        // look empty mid-body: requests of about 4 to 8 KB stalled until the
+        // deadline and were then parsed truncated.
+        sin = Cc["@mozilla.org/binaryinputstream;1"].createInstance(
+          Ci.nsIBinaryInputStream,
         );
-        sin.init(input);
+        sin.setInputStream(input);
 
-        let requestText = "";
-        let totalBytesRead = 0;
         const maxRequestSize = 1024 * 1024; // 1MB
         const readDeadline = Date.now() + 10000; // 10s wall clock for full read
-        let headersComplete = false;
-        let contentLength = 0;
-        let bodyStartIndex = -1;
-        let bodyByteCount = 0;
+        const assembler = new RequestAssembler(maxRequestSize);
 
         try {
-          // Step 1: Read headers until we find \r\n\r\n.
-          while (totalBytesRead < maxRequestSize && !headersComplete) {
+          while (assembler.wanted > 0) {
             if (Date.now() > readDeadline) {
               ztoolkit.log(
-                `[HttpServer] Read deadline exceeded during header parse`,
+                `[HttpServer] Read deadline exceeded after ${assembler.totalBytes} bytes`,
                 "warn",
               );
               break;
@@ -648,99 +623,46 @@ export class HttpServer {
             const available = await this.waitForReadable(input, readDeadline);
             if (available <= 0) break;
 
-            const bytesToRead = Math.min(
-              4096,
-              maxRequestSize - totalBytesRead,
-              available,
+            const chunk: number[] = sin.readByteArray(
+              Math.min(available, assembler.wanted),
             );
-            const { chunk, bytes: chunkBytes } = this.readStreamChunk(
-              converterStream,
-              sin,
-              bytesToRead,
-            );
-            if (!chunk || chunkBytes === 0) break;
-
-            requestText += chunk;
-            totalBytesRead += chunkBytes;
-
-            bodyStartIndex = requestText.indexOf("\r\n\r\n");
-            if (bodyStartIndex !== -1) {
-              headersComplete = true;
-              const headersSection = requestText.substring(0, bodyStartIndex);
-              const m = headersSection.match(/Content-Length:\s*(\d+)/i);
-              if (m) contentLength = parseInt(m[1], 10);
-              // Reject oversized bodies up front so an attacker can't tie up
-              // the listener feeding 1MB of dribble.
-              if (contentLength > maxRequestSize) {
-                this.writeJsonResponse(
-                  output,
-                  413,
-                  "Payload Too Large",
-                  JSON.stringify({ error: "Request body too large" }),
-                );
-                return;
-              }
-              // Bytes already read past the header boundary.
-              bodyByteCount = getByteLength(
-                requestText.substring(bodyStartIndex + 4),
-              );
-            }
-          }
-
-          // Step 2: Read body based on Content-Length.
-          if (headersComplete && contentLength > 0) {
-            ztoolkit.log(
-              `[HttpServer] Reading body: Content-Length=${contentLength}, alreadyRead=${bodyByteCount}`,
-            );
-            while (bodyByteCount < contentLength) {
-              if (Date.now() > readDeadline) {
-                ztoolkit.log(
-                  `[HttpServer] Read deadline exceeded during body read`,
-                  "warn",
-                );
-                break;
-              }
-              const available = await this.waitForReadable(input, readDeadline);
-              if (available <= 0) break;
-
-              const bytesToRead = Math.min(
-                8192,
-                contentLength - bodyByteCount,
-                available,
-              );
-              const { chunk, bytes: chunkBytes } = this.readStreamChunk(
-                converterStream,
-                sin,
-                bytesToRead,
-              );
-              if (!chunk || chunkBytes === 0) break;
-
-              requestText += chunk;
-              totalBytesRead += chunkBytes;
-              bodyByteCount += chunkBytes;
-            }
+            if (!chunk || chunk.length === 0) break;
+            assembler.push(chunk);
           }
         } catch (readError) {
           ztoolkit.log(
-            `[HttpServer] Error reading request: ${readError}, BytesRead: ${totalBytesRead}`,
+            `[HttpServer] Error reading request: ${readError}, BytesRead: ${assembler.totalBytes}`,
             "error",
           );
-          requestText = requestText || "INVALID_REQUEST";
         }
+
+        // Reject oversized bodies up front so an attacker can't tie up the
+        // listener feeding 1MB of dribble.
+        if (assembler.tooLarge) {
+          this.writeJsonResponse(
+            output,
+            413,
+            "Payload Too Large",
+            JSON.stringify({ error: "Request body too large" }),
+          );
+          return;
+        }
+
+        const totalBytesRead = assembler.totalBytes;
+        const requestText = assembler.text();
 
         ztoolkit.log(
           `[HttpServer] Total bytes read: ${totalBytesRead}, request text length: ${requestText.length}`,
         );
 
         try {
-          if (converterStream) converterStream.close();
+          sin.close();
         } catch (e) {
           ztoolkit.log(
-            `[HttpServer] Error closing converter stream: ${e}`,
+            `[HttpServer] Error closing input stream: ${e}`,
             "error",
           );
         }
-        if (sin) sin.close();
 
         // Empty connection (probe / health check)
         if (totalBytesRead === 0 && requestText.length === 0) {
