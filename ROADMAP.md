@@ -10,10 +10,10 @@
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
 - **Released:** v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
-- **Active milestone:** none. M5 and M6 shipped in v1.9.0
-- **Branch:** `main`
-- **Next step:** none scheduled. Candidates: an endpoint to hand the connector a PDF for a first-page thumbnail; items in `IDEAS.md`
-- **Updated:** 2026-12-02
+- **Active milestone:** M7, agent batch tools and fixes
+- **Branch:** `milestone/agent-batch-tools`
+- **Next step:** phases 7.1 to 7.7 are written and pass `npm run check` (230 unit tests). Install the build in Zotero and try each change there (7.8), then release v1.10.0
+- **Updated:** 2026-12-03
 
 ## Milestones
 
@@ -63,6 +63,18 @@ Branch: `milestone/page-panel`. Plan: `.claude/plans/plan-lite-2026-12-02-2.md` 
 - [x] Tried from the card in Chrome by the owner (2026-12-03: filing, tag search and removal, open PDF); released in v1.9.0
 - [x] `itemFiling` accepts `removeTags` and lists only hand-added tags
 - [x] `POST /connector/pdfFile` — one library PDF's bytes (base64, up to 20 MB) for the card's first-page picture (`pdfFileEndpoint.ts`, read-only). Unit tests only; released in v1.9.1
+
+### M7 — Agent batch tools and fixes  `[~] in progress`
+Branch: `milestone/agent-batch-tools`. Plan: `.claude/plans/plan-lite-2026-12-03.md`. Gaps recorded by the `literature-discovery` and `check-claims` skills in `~/Code/tools/claude-research`.
+
+- [x] Phase 7.1 — Requests of about 4 to 8 KB fail after 10 seconds with "Parse error" (seen as `add_note` failing on a long note): read the request as bytes and decode once
+- [x] Phase 7.2 — `check_identifiers`: which of these identifiers are in the library, one compact row each
+- [x] Phase 7.3 — `capture_references`: capture a list of identifiers in one call
+- [x] Phase 7.4 — `add_note` can file a standalone note in a collection
+- [x] Phase 7.5 — `search_fulltext`: `maxMatchesPerItem`, and each searched item's text status
+- [x] Phase 7.6 — `pdf_queue_status`: counts only by default
+- [x] Phase 7.7 — `citationKey` from Zotero's own field; `export_bibtex`
+- [ ] Phase 7.8 — Try it in a running Zotero; release v1.10.0
 
 ## Detail Documents
 
