@@ -75,7 +75,15 @@ export function candidateFromItem(item: any): PdfQueueCandidate {
   };
 }
 
-export async function handleRequestPdf(args: any): Promise<any> {
+/**
+ * @param options.priority - Set only for a request a person made from the
+ *   browser. The request_pdf tool never sets it, so an agent can't put its
+ *   own requests ahead of the user's.
+ */
+export async function handleRequestPdf(
+  args: any,
+  options: { priority?: boolean } = {},
+): Promise<any> {
   if (!isScopeEnabled("import")) throw new WriteDisabledError("import");
   const itemKeys: unknown =
     args?.itemKeys ?? (args?.itemKey ? [args.itemKey] : null);
@@ -116,7 +124,12 @@ export async function handleRequestPdf(args: any): Promise<any> {
         });
         continue;
       }
-      results.push({ itemKey, outcome: await queue.enqueue(candidate) });
+      results.push({
+        itemKey,
+        outcome: await queue.enqueue(candidate, {
+          priority: options.priority === true,
+        }),
+      });
     } catch (e: any) {
       if (e?.name === "PdfQueueFullError") throw e;
       results.push({
