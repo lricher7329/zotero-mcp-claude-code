@@ -9,7 +9,7 @@
 - **Tier:** C — Direct (solo tooling; remote CI is the tag-triggered release workflow only)
 - **Local check:** `cd zotero-mcp-plugin && npm run check` (Prettier + ESLint, build + `tsc`, Mocha unit tests in Node)
   (`npm test` is scaffold's in-Zotero runner; it launches a second Zotero and is not part of the gate)
-- **Released:** v1.10.0 (2026-12-03) — list tools for agents (`check_identifiers`, `capture_references`, `export_bibtex`) and the fix for requests of 4 to 8 KB (M7). Before that, v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
+- **Released:** v1.10.1 (2026-12-03) — PDFs requested from the card are fetched first, and library status reports an item's place in the queue. Before that, v1.10.0 (2026-12-03) — list tools for agents (`check_identifiers`, `capture_references`, `export_bibtex`) and the fix for requests of 4 to 8 KB (M7). Before that, v1.9.1 (2026-12-03) — `pdfFile` endpoint for the card's first-page picture. Before that, v1.9.0 (2026-12-03) — PDF queue, `capture_reference`, and the endpoints for the connector's on-page card (M5 and M6); relicensed to AGPL-3.0-or-later. Before that, v1.8.10 (2026-10-08) — per-session rate limits on loopback, reconnect reserve, global burst 120 → 240. Before that, v1.8.9 (2026-10-05) — M3 Zotero 10 native features; includes M2 (v1.8.8 tag was never published: GitHub Actions outage). v1.8.7 added Zotero 10 support
 - **Active milestone:** none. M7 shipped in v1.10.0
 - **Branch:** `main`
 - **Next step:** none scheduled in this repo. Candidates: an option for `export_bibtex` to leave tags out of `keywords`; items in `IDEAS.md`. In `~/Code/tools/claude-research`, simplify the `literature-discovery` and `check-claims` skills to use the list tools
@@ -86,6 +86,7 @@ Branch: `milestone/agent-batch-tools` · Release: v1.10.0 (2026-12-03). Plan: `.
 
 ## Changelog
 
+- 2026-12-03 — v1.10.1 released: hand-requested PDFs fetched first (`priority` on queue entries, set only by `/connector/pdfQueue/request`); `queuePosition` and `queueWaiting` in library status; `npm run check`: 235 tests
 - 2026-12-03 — v1.10.0 released: M7 (`check_identifiers`, `capture_references`, `export_bibtex`, `add_note` into a collection, `search_fulltext` match options, shorter `pdf_queue_status`, the 4 to 8 KB request fix); `npm run check`: 231 tests
 - 2026-12-03 — v1.9.1 released: `POST /connector/pdfFile` for the card's first-page picture; `npm run check`: 207 tests
 - 2026-12-03 — v1.9.0 released: M5 (PDF queue, `capture_reference`) and M6 (card endpoints, with tag search and removal); `npm run check`: 199 tests
