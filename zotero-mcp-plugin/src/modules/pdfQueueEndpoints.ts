@@ -7,12 +7,15 @@
  *   POST /connector/pdfQueue/next    -> { entry } (entry is null when empty)
  *   POST /connector/pdfQueue/attach  body = PDF bytes, X-Metadata = { itemKey, url }
  *   POST /connector/pdfQueue/fail    { itemKey, reason, retry?, countAttempt? }
+ *   POST /connector/pdfQueue/hold    { hold: { reason, since?, until?, max? } | null }
  *
  * attach and fail only act on an entry this server handed out through
  * `next` and that is still claimed, so a caller can't attach a file to an
- * arbitrary item.
+ * arbitrary item. hold records what the connector says is holding the whole
+ * queue (see pdfQueueHold.ts) for pdf_queue_status to pass on.
  */
 
+import { InvalidHoldError, clearHold, reportHold } from "./pdfQueueHold";
 import { getPdfQueue, looksLikePDF } from "./pdfQueue";
 import { itemHasPDF } from "./pdfQueueHandlers";
 
@@ -23,6 +26,7 @@ const PATHS = {
   next: "/connector/pdfQueue/next",
   attach: "/connector/pdfQueue/attach",
   fail: "/connector/pdfQueue/fail",
+  hold: "/connector/pdfQueue/hold",
 };
 
 const json = (status: number, body: Record<string, any>) => [
@@ -38,7 +42,9 @@ function getItem(itemKey: string): any {
   );
 }
 
-async function handleNext(): Promise<any> {
+export async function handleNext(): Promise<any> {
+  // The connector only asks for an entry when nothing is holding the queue
+  clearHold();
   const queue = getPdfQueue();
   // Skip entries whose item has gone or has gained a PDF since it was queued
   for (let i = 0; i < 50; i++) {
@@ -157,6 +163,22 @@ async function handleFail(requestData: any): Promise<any> {
   return json(200, { status });
 }
 
+export async function handleHold(requestData: any): Promise<any> {
+  const data = requestData?.data;
+  if (!data || typeof data !== "object" || !("hold" in data)) {
+    return json(400, { error: "HOLD_REQUIRED" });
+  }
+  try {
+    const hold = reportHold(data.hold);
+    return json(200, { held: hold !== null });
+  } catch (e: any) {
+    if (e instanceof InvalidHoldError) {
+      return json(400, { error: "HOLD_INVALID", message: e.message });
+    }
+    throw e;
+  }
+}
+
 export function makeEndpoint(
   handler: (requestData: any) => Promise<any>,
   dataTypes: string[],
@@ -183,6 +205,7 @@ export function registerPdfQueueEndpoints(): void {
   endpoints[PATHS.next] = makeEndpoint(handleNext, ["application/json"]);
   endpoints[PATHS.attach] = makeEndpoint(handleAttach, ["*"]);
   endpoints[PATHS.fail] = makeEndpoint(handleFail, ["application/json"]);
+  endpoints[PATHS.hold] = makeEndpoint(handleHold, ["application/json"]);
   ztoolkit.log("[PdfQueue] Connector endpoints registered");
 }
 

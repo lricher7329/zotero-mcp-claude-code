@@ -1562,7 +1562,13 @@ export class StreamableMCPServer {
           "Report on PDF requests made with request_pdf. With no arguments: counts by status only. " +
           "With itemKeys, status or detail: also each entry, saying whether it is queued, being fetched, done, or failed, with the failure reason. " +
           "Items are fetched by the browser extension, so nothing progresses while the browser is closed " +
-          "or signed out of the library proxy.",
+          "or signed out of the library proxy. " +
+          "When the extension has reported that the whole queue is held up, the answer includes hold: " +
+          "its reason (signIn: the user must sign in to their library proxy in the browser; " +
+          "paused: publishers refused several downloads; dailyLimit: the day's cap is reached; off: fetching is turned off), " +
+          "since when, when fetching starts again (for signIn, nextTry instead: the wait lasts until the user has signed in), " +
+          "a summary, and action: what to tell the user. For signIn, tell them; only they can sign in, " +
+          "and the queue then starts again by itself.",
         inputSchema: {
           type: "object",
           properties: {

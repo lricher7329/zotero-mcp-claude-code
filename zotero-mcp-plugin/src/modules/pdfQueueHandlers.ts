@@ -19,6 +19,7 @@ import {
   getPdfQueue,
 } from "./pdfQueue";
 
+import { describeHold } from "./pdfQueueHold";
 import { itemPMID } from "./libraryLookup";
 
 declare const Zotero: any;
@@ -143,12 +144,16 @@ export async function handleRequestPdf(
   const accepted = results.filter((r) =>
     ["queued", "requeued", "already_queued"].includes(r.outcome),
   ).length;
+  // Said here too, so a caller learns at once that nothing will arrive
+  // until the user has acted
+  const hold = accepted > 0 ? describeHold() : null;
   return {
     success: true,
     action: "request_pdf",
     accepted,
     refused: results.length - accepted,
     results,
+    ...(hold ? { hold } : {}),
     note:
       "Queued items are fetched by the browser extension through the library proxy, " +
       "about one a minute while the browser is open and signed in. " +
@@ -229,11 +234,15 @@ export async function handlePdfQueueStatus(args: any): Promise<any> {
   const queue = getPdfQueue();
   const itemKeys = Array.isArray(args?.itemKeys) ? args.itemKeys : undefined;
   const counts = await queue.counts();
+  // What the browser extension says is holding the whole queue, if anything
+  const described = describeHold();
+  const hold = described ? { hold: described } : {};
   // With no filter the whole queue can be hundreds of entries, so the
   // default answer is the counts alone
   if (!status && !itemKeys && args?.detail !== true) {
     return {
       counts,
+      ...hold,
       note: "Counts only. Pass itemKeys or status for entries, or detail: true for the most recent ones.",
     };
   }
@@ -245,6 +254,7 @@ export async function handlePdfQueueStatus(args: any): Promise<any> {
   const entries = await queue.list({ status, itemKeys });
   return {
     counts,
+    ...hold,
     matched: entries.length,
     returned: Math.min(entries.length, limit),
     entries: entries
