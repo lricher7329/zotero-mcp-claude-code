@@ -24,22 +24,17 @@ export class ClientConfigGenerator {
       configTemplate: (port: number, serverName = "zotero-mcp") => ({
         mcpServers: {
           [serverName]: {
-            serverUrl: `http://127.0.0.1:${port}/mcp`,
-            headers: {
-              "Content-Type": "application/json",
-              "User-Agent": "Claude-Code-MCP-Client",
-            },
+            type: "http",
+            url: `http://127.0.0.1:${port}/mcp`,
           },
         },
       }),
       getInstructions: (port: number = 23120) => [
         "1. Use Claude Code's built-in command to add the MCP server:",
-        `   claude mcp add zotero-mcp http://127.0.0.1:${port}/mcp -t http`,
+        `   claude mcp add --transport http zotero-mcp http://127.0.0.1:${port}/mcp`,
         "",
-        "2. Alternatively, add with custom headers:",
-        `   claude mcp add zotero-mcp http://127.0.0.1:${port}/mcp -t http \\`,
-        "     -H 'Content-Type: application/json' \\",
-        "     -H 'User-Agent: Claude-Code-MCP-Client'",
+        "2. Alternatively, paste the generated JSON into ~/.claude.json (all projects)",
+        "   or .mcp.json at a project root.",
         "",
         "3. Verify the server was added and connected:",
         "   claude mcp list",
@@ -52,7 +47,7 @@ export class ClientConfigGenerator {
         "   - search_fulltext: Search full document content",
         "   - And 6 more research tools!",
         "",
-        "5. Start using the tools immediately - no restart required!",
+        "5. Start a new Claude Code session to load the tools.",
         "",
         "Note: Ensure Zotero is running and the MCP plugin server is enabled",
         "",
